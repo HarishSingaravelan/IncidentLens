@@ -192,14 +192,16 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
 ## 5. Phased build plan
 
 ### Phase 1 — Repo + skeleton (Day 1–2)
-- [ ] `git init`, `.gitignore`, `.editorconfig`, `README.md` stub, `.env.example`.
-- [ ] Backend: FastAPI app factory, `config.py`, `/healthz` and `/readyz` (checks DB + Redis).
-- [ ] Backend Dockerfile (multi-stage, non-root user, `uv` or `pip` with lockfile).
-- [ ] Frontend: Vite + React + TS + Tailwind; Dockerfile (build → nginx).
-- [ ] `docker-compose.yml` with postgres (pgvector image), redis, api, worker, frontend, traefik.
-- [ ] Alembic setup; first migration creates all tables in §4 + `CREATE EXTENSION vector`.
-- [ ] `Makefile` targets: `up`, `down`, `logs`, `migrate`, `test`, `fmt`, `lint`.
-- [ ] Tooling: ruff, mypy, pytest, pre-commit; eslint + prettier for frontend.
+- [x] `git init`, `.gitignore`, `.editorconfig`, `README.md` stub, `.env.example`.
+- [x] Backend: FastAPI app factory, `config.py`, `/healthz` and `/readyz` (checks DB + Redis).
+- [x] Backend Dockerfile (multi-stage, non-root user, `uv` or `pip` with lockfile).
+- [x] Frontend: Vite + React + TS + Tailwind; Dockerfile (build → nginx).
+- [x] `docker-compose.yml` with postgres (pgvector image), redis, api, worker, frontend, traefik.
+- [x] Alembic setup; first migration creates all tables in §4 + `CREATE EXTENSION vector`.
+- [x] `Makefile` targets: `up`, `down`, `logs`, `migrate`, `test`, `fmt`, `lint`.
+- [x] Tooling: ruff, mypy, pytest, pre-commit; oxlint + prettier for frontend (oxlint ships with the Vite template and is much faster than eslint).
+
+**Status: done.** Also verified: `--scale api=3` spreads requests across all replicas via Traefik.
 
 **Acceptance:** `make up` → `http://localhost/` shows the UI, `http://localhost/api/healthz` returns 200, migrations applied.
 
@@ -248,7 +250,7 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
   - Metrics snapshot: Prometheus instant queries (error rate, p95, pool usage) at alert time.
   - Knowledge: hybrid retrieval over runbooks + postmortems.
 - [ ] **LLM gateway**: provider adapters (`GeminiProvider` via `google-genai` SDK, `OllamaProvider` via HTTP to `ollama:11434`, `MockProvider`), timeout, retry with exponential backoff + jitter on 429/5xx, circuit breaker, **Redis token-bucket matching the Gemini free-tier RPM/RPD limits**, automatic **fallback to Ollama** when Gemini is rate-limited or its circuit is open, per-request token budget, every call logged to `llm_calls`.
-- [ ] Add `ollama` service to compose (with a volume for models) + `make ollama-pull` to download the chosen model once.
+- [ ] Use the **Ollama already installed on the host** (GPU access on Windows is simpler than inside Docker); containers reach it at `host.docker.internal:11434`. Add `make ollama-pull` to download the chosen model once.
 - [ ] **Analysis prompt**: structured output (JSON schema) → list of hypotheses `{cause, confidence, evidence_ids[], next_steps[]}`; every claim must cite an evidence id; "insufficient evidence" allowed.
 - [ ] **Citation validator**: drop/flag hypotheses citing ids not in the provided context.
 - [ ] **Streaming**: worker publishes progress + partial output to Redis pub/sub → API exposes SSE `/incidents/{id}/stream`.
