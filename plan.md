@@ -106,6 +106,7 @@ This file is the master plan. Work through phases in order. Each phase ends with
 | LB / edge | Traefik | Docker-native service discovery, rate-limit middleware |
 | Embeddings | Local `bge-small-en-v1.5` / `bge-base-en-v1.5` (sentence-transformers) or Ollama `nomic-embed-text` | Free, compared in experiments |
 | Reranker | Local cross-encoder (`bge-reranker-base`) | Free, compared in experiments |
+| Agent (v2) | LangGraph `StateGraph` + LangChain tools / chat models (Phase 12) | Tool-calling investigation agent, compared against the v1 pipeline |
 | LLM | Gateway with 3 providers selected by env: `gemini` (free tier), `ollama` (local), `mock` (load tests) | Swap without code changes; auto-fallback Gemini → Ollama |
 | Victim system | 4 small FastAPI services + Prometheus + Alertmanager + Loki + Promtail (all local Docker) | Realistic alerts & logs |
 | Observability | OpenTelemetry, Prometheus, Grafana (all local Docker); LLM calls logged to an `llm_calls` table | System + LLM-level tracing at $0 (Langfuse self-hosted is an optional extra) |
@@ -330,7 +331,26 @@ Run each, record in `eval/results/EXPERIMENTS.md` (table: config → metrics →
 - [ ] No paid hosting: the README has a demo GIF/video + "run it in 3 commands" (`git clone`, `cp .env.example .env`, `make up`). Optional stretch: local k3s/kind cluster with an HPA scaling workers on queue depth (still free, on your laptop).
 - [ ] README: problem, architecture diagram, demo GIF, metrics table, experiments summary, load-test charts, "how to run in 3 commands".
 
-### Phase 12 — Feedback loop (stretch)
+### Phase 12 — v2: LangGraph investigation agent (Day 46–50)
+v1 is a fixed pipeline (gather context → retrieve → one LLM call). v2 is an **agent that investigates**: it decides what to look at next, the way an on-call engineer would. Both versions run behind the same API and the same eval, so the comparison is measured, not claimed.
+
+- [ ] Add `langgraph` + `langchain-core` + `langchain-google-genai` + `langchain-ollama` to the backend.
+- [ ] **Tools** (thin LangChain `@tool` wrappers over existing v1 code, so no logic is duplicated):
+  `search_knowledge(query, service?)`, `query_logs(service, window, level?, contains?)`, `get_recent_deploys(service, hours)`, `get_metric(promql_name, service)`, `get_service_dependencies(service)`, `find_similar_incidents(signature)`.
+- [ ] **Graph** (`app/agent/graph.py`, a `StateGraph`):
+  `triage` (read alert, form initial hypotheses) → `investigate` (LLM picks tool calls; loop via `ToolNode`) → `evaluate_evidence` (enough evidence? → loop back or continue) → `rank_hypotheses` (structured output, same schema as v1) → `validate_citations` → END.
+  Guards: max 6 tool-call iterations, per-incident token budget, and a timeout, all enforced in graph state.
+- [ ] **Model plumbing**: LangChain chat models for Gemini (primary) and Ollama (fallback via `.with_fallbacks()`), still logging each call to `llm_calls` and still rate-limited by our Redis token bucket (wrap in a custom callback handler).
+- [ ] **Checkpointing**: LangGraph Postgres checkpointer → investigations survive worker restarts and can be inspected step by step in the UI.
+- [ ] **Human-in-the-loop**: `interrupt` before any "suggested remediation" step; the responder approves or edits in the UI, then the graph resumes.
+- [ ] **Streaming**: stream graph node events over the existing SSE endpoint → UI shows "checking deploys… querying payments logs…" live.
+- [ ] `ANALYZER=pipeline|agent` config switch (per request too) so both run side by side.
+- [ ] **Head-to-head eval** on the replay set: Top-1/Top-3 accuracy, faithfulness, latency p95, LLM calls and tokens per incident, and accuracy on the hard cases (S3 cascades, S8 decoy). Results in `eval/results/v1_vs_v2.md`.
+- [ ] README section: when the agent is worth its extra cost and latency, and when the fixed pipeline wins.
+
+**Interview line:** "v1 was a deterministic RAG pipeline; I rebuilt the analyser as a LangGraph agent with tool calling, Postgres checkpointing and human-in-the-loop approval. Agent Top-3 went __ → __ on cascading failures, at __× the tokens, so production routes simple single-service alerts to the pipeline and multi-service incidents to the agent."
+
+### Phase 13 — Feedback loop (stretch)
 - [ ] Responder marks actual root cause → incident auto-generates a draft postmortem → after approval, ingested into KB (system gets smarter over time).
 - [ ] Feedback-labelled incidents appended to the replay set (online → offline eval loop).
 - [ ] Weekly report: accuracy trend from feedback, top recurring causes.
