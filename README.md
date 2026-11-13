@@ -2,7 +2,7 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 1 (foundation) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phase 2 (demo shop + monitoring) complete.** See [plan.md](plan.md) for the full roadmap.
 
 ## Why
 
@@ -39,6 +39,47 @@ docker compose up -d --build
 
 Scale the API horizontally: `docker compose up -d --scale api=4`.
 
+## The demo shop (the system being watched)
+
+To have real incidents to diagnose, the repo includes a 4-service shop with full monitoring:
+
+```
+loadgen ──► gateway ──► orders ──┬──► inventory
+  (15 rps)                 │     └──► payments ──► (external payment provider)
+                           └──► shop-redis (catalogue cache)
+
+Prometheus (9 alert rules) ──► Alertmanager ──webhook──► IncidentLens /api/webhooks/alertmanager
+container logs ──► Alloy ──► Loki        deploys ──► IncidentLens /api/deploys
+```
+
+```bash
+make victim-up            # core stack + shop + prometheus/alertmanager/loki
+make chaos-list           # 8 failure scenarios with ground-truth root-cause labels
+make chaos S=S1           # break something
+make chaos-reset          # clear faults, roll back flagged deploys
+make deploy SVC=orders    # a normal deploy (V=bad-config | buggy | leaky for bad ones)
+```
+
+| Scenario | Root cause | How it shows up |
+|---|---|---|
+| S1 | payments leaks DB connections | `QueuePool limit ... reached` errors, pool 100% |
+| S2 | orders deploy with a wrong inventory URL | connection errors to inventory right after a deploy |
+| S3 | inventory gets slow | latency cascades to orders and gateway, upstream timeouts |
+| S4 | gateway deploy adds an unbounded cache | memory climbs, OOM kill, restart loop |
+| S5 | payment provider stops responding | upstream timeouts, 504s |
+| S6 | payments deploy drops EUR from the FX table | `KeyError: 'EUR'` on about 25% of checkouts |
+| S7 | orders cache constantly evicted | cache hit rate collapses, inventory overloaded |
+| S8 | decoy: harmless deploy + provider outage | tests that the copilot doesn't blame the deploy |
+
+Faults look like real failures. Logs never mention fault injection, so the copilot has to diagnose from symptoms. Each run is recorded in `victim/.runs/` with its true label, for replay evaluation.
+
+| URL | What |
+|---|---|
+| http://localhost:9090 | Prometheus (alerts tab) |
+| http://localhost:9093 | Alertmanager |
+| http://localhost:3100 | Loki API |
+| http://localhost:8101-8104 | gateway / orders / payments / inventory |
+
 ## Development
 
 ```bash
@@ -56,4 +97,4 @@ $0. Everything runs locally in Docker. The LLMs are the Gemini free tier and loc
 
 ## Tech stack
 
-FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose
+FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose · Prometheus · Alertmanager · Loki · Grafana Alloy

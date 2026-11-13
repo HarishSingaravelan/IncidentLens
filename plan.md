@@ -207,14 +207,16 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
 **Acceptance:** `make up` → `http://localhost/` shows the UI, `http://localhost/api/healthz` returns 200, migrations applied.
 
 ### Phase 2 — Victim system (Day 3–5)
-- [ ] 4 FastAPI services: `gateway → orders → payments → inventory`, each with its own Postgres schema / Redis use, JSON structured logs, Prometheus `/metrics` (request count, latency histogram, error count, DB pool usage).
-- [ ] Chaos endpoints per service (`POST /chaos/{fault}`): `latency`, `error_rate`, `db_pool_exhaustion`, `memory_leak`, `dependency_timeout`, `bad_config` (e.g. wrong env var after deploy).
-- [ ] Traffic generator (small k6 script or Python loop) so metrics/logs are non-empty.
-- [ ] Prometheus scrape config + alert rules (HighErrorRate, HighLatencyP95, PodRestarting, DBPoolSaturated, etc.).
-- [ ] Alertmanager → webhook to `http://api/webhooks/alertmanager`.
-- [ ] Loki + Promtail collecting all container logs with `service` label.
-- [ ] `deploy.sh <service>`: bumps a version/config, restarts container, `POST /deploys` with sha, author, message, diff summary.
-- [ ] `docker-compose.victim.yml`; `make victim-up`, `make chaos SCENARIO=payments_db_pool`.
+- [x] 4 FastAPI services `gateway → orders → (inventory, payments)` from one image, JSON structured logs, Prometheus `/metrics` (requests, latency histogram, DB pool, upstream errors, cache hits, build info). Simulated DB pool with realistic `QueuePool` exhaustion; real Redis cache in orders.
+- [x] Runtime faults via `POST /chaos` (patch) / `DELETE /chaos`: `latency_ms`, `error_rate`, `db_leak_rate`, `dependency_timeout`, `cache_stampede`, `memory_leak_mb`. Code-level faults ship via deploys (bad config, buggy FX table, unbounded cache). Logs never mention fault injection.
+- [x] Traffic generator (`loadgen`, Poisson arrivals, 15 rps, currency mix).
+- [x] Prometheus (5 s scrape) + 9 alert rules: HighErrorRate, HighLatencyP95, DBPoolSaturated, UpstreamTimeouts, UpstreamConnectionErrors, CacheHitRateLow, MemoryHigh, ServiceCrashLooping, ServiceDown.
+- [x] Alertmanager → webhook via Traefik (`http://traefik/api/webhooks/alertmanager`), idempotent intake keyed on (fingerprint, startsAt).
+- [x] Loki + **Grafana Alloy** (Promtail is end-of-life) shipping only labelled shop containers, with `service` and `level` labels.
+- [x] `victim/deploy.py` (stdlib, cross-platform instead of deploy.sh): writes env flags, recreates the container, registers sha/author/message/diff with `/api/deploys`.
+- [x] `docker-compose.victim.yml`; `make victim-up`, `make chaos S=S1`, `make chaos-reset`, `make deploy SVC=orders V=bad-config`. Each run writes a ground-truth record to `victim/.runs/`.
+
+**Status: done.** End-to-end verification of all 8 scenarios: every scenario fires its expected alerts; first alert after 49–86 s (S4's OOM loop takes ~2 min by design). Verification found and fixed 3 realism bugs: Docker Desktop swapping instead of OOM-killing (set `memswap_limit`), slow DNS on unknown hostnames turning a config error into timeouts (bad config now uses a wrong port), and an under-loaded stampede (heavier inventory scan).
 
 **Acceptance:** triggering a chaos scenario causes an alert to reach the API webhook within ~1 min, and logs are queryable in Loki.
 

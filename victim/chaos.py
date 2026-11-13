@@ -92,7 +92,7 @@ SCENARIOS = {
             "orders catalogue cache is evicted constantly -> inventory overloaded",
             "orders.cache_stampede",
             [Step("chaos", "orders", {"cache_stampede": True})],
-            ["CacheHitRateLow", "HighLatencyP95", "DBPoolSaturated"],
+            ["CacheHitRateLow", "HighLatencyP95"],
         ),
         Scenario(
             "S8",

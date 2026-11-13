@@ -15,7 +15,7 @@ Fires when a service cannot open TCP connections to a dependency at more than 0.
 Connection errors are different from timeouts: the request never reached the upstream. The causes are almost always one of:
 
 1. **Wrong address**: the caller's config points to a hostname or port that doesn't exist. Signature: `Name or service not known`, `nodename nor servname provided`, `Temporary failure in name resolution`.
-2. **Upstream down**: the container isn't running or isn't listening. Signature: `Connection refused`. A [service-down](service-down.md) alert usually fires too.
+2. **Wrong port, or upstream down**: the host resolves but nothing accepts the connection. Signature: `Connection refused` / `All connection attempts failed`. A [service-down](service-down.md) alert usually fires too.
 3. **Network or DNS failure** affecting many services at once.
 
 ## Triage
