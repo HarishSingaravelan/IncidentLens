@@ -1,0 +1,60 @@
+// Ship logs of containers labelled incidentlens.logs=true to Loki,
+// labelled by compose service name.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+
+  // filter server-side so we never even tail unrelated containers
+  filter {
+    name   = "label"
+    values = ["incidentlens.logs=true"]
+  }
+}
+
+discovery.relabel "shop" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_incidentlens_logs"]
+    regex         = "true"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "shop" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.shop.rules
+  labels        = { "env" = "demo" }
+  forward_to    = [loki.process.json.receiver]
+}
+
+// promote the log level to a label so `{service="payments", level="error"}` is a cheap query
+loki.process "json" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

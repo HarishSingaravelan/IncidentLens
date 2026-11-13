@@ -1,0 +1,91 @@
+# Alert rules for the demo shop. Every alert carries `service`, `severity` and a `runbook`
+# annotation. IncidentLens uses those to scope retrieval.
+groups:
+  - name: shop-slo
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+            / sum by (service) (rate(http_requests_total[1m])) > 0.05
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: {{ $value | humanizePercentage }} of requests failing"
+          description: "More than 5% of HTTP requests to {{ $labels.service }} returned 5xx over the last minute."
+          runbook: high-error-rate
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[1m]))) > 1
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: p95 latency {{ $value | humanizeDuration }}"
+          description: "95th percentile latency for {{ $labels.service }} is above 1s."
+          runbook: high-latency
+
+  - name: shop-resources
+    rules:
+      - alert: DBPoolSaturated
+        expr: max by (service) (db_pool_in_use / db_pool_size) > 0.9
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: DB pool {{ $value | humanizePercentage }} in use"
+          description: "Almost every database connection of {{ $labels.service }} is checked out; new queries will queue and time out."
+          runbook: db-pool-saturated
+
+      - alert: UpstreamTimeouts
+        expr: sum by (service, upstream) (rate(upstream_errors_total{kind="timeout"}[1m])) > 0.1
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: calls to {{ $labels.upstream }} timing out"
+          description: "{{ $labels.service }} sees {{ $value | humanize }} timeouts/s calling {{ $labels.upstream }}."
+          runbook: upstream-timeouts
+
+      - alert: UpstreamConnectionErrors
+        expr: sum by (service, upstream) (rate(upstream_errors_total{kind="connect"}[1m])) > 0.1
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: cannot connect to {{ $labels.upstream }}"
+          description: "{{ $labels.service }} fails to open connections to {{ $labels.upstream }} ({{ $value | humanize }}/s)."
+          runbook: upstream-connection-errors
+
+      - alert: CacheHitRateLow
+        expr: |
+          sum by (service) (rate(cache_requests_total{result="hit"}[1m]))
+            / sum by (service) (rate(cache_requests_total[1m])) < 0.5
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: cache hit rate {{ $value | humanizePercentage }}"
+          description: "Cache hit rate for {{ $labels.service }} dropped below 50%; backing services take the full load."
+          runbook: cache-hit-rate-low
+
+      - alert: MemoryHigh
+        expr: process_resident_memory_bytes{service="gateway"} > 180 * 1024 * 1024
+        for: 15s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: RSS {{ $value | humanize1024 }}B"
+          description: "{{ $labels.service }} resident memory is above 180MiB (container limit 256MiB)."
+          runbook: memory-high
+
+      - alert: ServiceCrashLooping
+        expr: changes(process_start_time_seconds[5m]) > 1
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: restarted {{ $value }} times in 5m"
+          description: "{{ $labels.service }} process keeps restarting (OOM kill or crash on startup)."
+          runbook: crash-looping
+
+      - alert: ServiceDown
+        expr: up{job="shop"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Prometheus cannot scrape {{ $labels.service }}."
+          runbook: service-down

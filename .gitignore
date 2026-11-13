@@ -28,3 +28,7 @@ Thumbs.db
 
 # eval / data caches
 eval/.cache/
+
+# victim runtime state (deploy flags, chaos run records)
+victim/.deploy/
+victim/.runs/

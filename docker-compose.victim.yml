@@ -1,0 +1,114 @@
+# The "victim" system IncidentLens watches: a 4-service shop + its monitoring.
+# Always used together with the core file so everything shares one network:
+#   docker compose -f docker-compose.yml -f docker-compose.victim.yml up -d --build
+# (or: make victim-up)
+
+x-shop: &shop
+  build: ./victim
+  labels:
+    incidentlens.logs: "true" # Alloy ships only these containers' logs to Loki
+  restart: unless-stopped
+
+services:
+  gateway:
+    <<: *shop
+    environment:
+      SERVICE_NAME: gateway
+      MEM_LIMIT_MB: "256"
+    env_file:
+      - path: victim/.deploy/gateway.env # written by victim/deploy.py
+        required: false
+    mem_limit: 256m # a memory leak ends in a real OOM kill + restart
+    ports: ["8101:8000"]
+    depends_on: [orders]
+
+  orders:
+    <<: *shop
+    environment:
+      SERVICE_NAME: orders
+      REDIS_URL: redis://shop-redis:6379/0
+    env_file:
+      - path: victim/.deploy/orders.env
+        required: false
+    ports: ["8102:8000"]
+    depends_on: [inventory, payments, shop-redis]
+
+  payments:
+    <<: *shop
+    environment:
+      SERVICE_NAME: payments
+    env_file:
+      - path: victim/.deploy/payments.env
+        required: false
+    ports: ["8103:8000"]
+
+  inventory:
+    <<: *shop
+    environment:
+      SERVICE_NAME: inventory
+    env_file:
+      - path: victim/.deploy/inventory.env
+        required: false
+    ports: ["8104:8000"]
+
+  shop-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    labels:
+      incidentlens.logs: "true"
+    restart: unless-stopped
+
+  loadgen:
+    build: ./victim
+    environment:
+      SERVICE_NAME: loadgen
+      LOADGEN_RPS: "15"
+    healthcheck:
+      disable: true # no HTTP server in the traffic generator
+    depends_on: [gateway]
+    restart: unless-stopped
+
+  # ---------------- monitoring (all open-source, all local) ----------------
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ./victim/monitoring/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    ports: ["9090:9090"]
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ./victim/monitoring/alertmanager:/etc/alertmanager:ro
+    ports: ["9093:9093"]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.4.2
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./victim/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - lokidata:/loki
+    ports: ["3100:3100"]
+    restart: unless-stopped
+
+  alloy: # log shipper (Promtail's successor): docker logs -> Loki
+    image: grafana/alloy:v1.8.3
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./victim/monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports: ["12345:12345"]
+    depends_on: [loki]
+    restart: unless-stopped
+
+volumes:
+  promdata:
+  lokidata:

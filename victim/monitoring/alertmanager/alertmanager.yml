@@ -1,0 +1,14 @@
+route:
+  receiver: incidentlens
+  group_by: [alertname, service]
+  group_wait: 5s # short for demos; production would use ~30s
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: incidentlens
+    webhook_configs:
+      # through Traefik so the webhook is load-balanced across api replicas
+      - url: http://traefik/api/webhooks/alertmanager
+        send_resolved: true
+        max_alerts: 0
