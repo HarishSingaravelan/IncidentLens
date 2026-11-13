@@ -2,7 +2,7 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 4 (retrieval engine) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phase 5 (incident analysis) complete.** See [plan.md](plan.md) for the full roadmap.
 
 ## Why
 
@@ -95,6 +95,32 @@ curl -F file=@my-runbook.md "localhost/api/documents?kind=runbook"   # upload, i
 ```
 
 The pipeline is parse → chunk → embed → upsert, keyed on a content hash. Changed files get a new version and deleted files are pruned. Chunking strategy and embedding model are config switches (`CHUNKER`, `EMBEDDING_MODEL`, `EMBEDDING_PROVIDER`), so Phase 8 can compare them. Embeddings come from **FastEmbed** (ONNX on CPU, no PyTorch in the image) or Ollama.
+
+## How an incident is analysed
+
+```
+Alertmanager ─webhook─▶ intake: upsert + causal grouping (advisory lock) ─▶ deferred job (one per incident)
+                                                                                │
+             ┌──────────────── concurrent collectors, each with a timeout ──────┤
+             │ Loki (aggregated in-Loki)  Prometheus  deploys (scored)  knowledge (hybrid+rerank, as_of)
+             ▼
+   evidence with ids (A1 L1 M1 D1 K1) ─▶ prompt rca-v1 ─▶ LLM gateway ─▶ JSON (fixed taxonomy)
+                                                     Gemini ⇢ Ollama ⇢ degraded
+             ─▶ citation validation ─▶ hypotheses + SSE progress ─▶ /api/incidents/{id}
+```
+
+```bash
+make chaos S=S1                                   # break something
+curl localhost/api/incidents                      # ~1 min later: one incident, ranked hypotheses
+curl -N localhost/api/incidents/<id>/events       # live progress (SSE)
+curl -X POST localhost/api/incidents/<id>/ask -H 'Content-Type: application/json' -d '{"question":"what should I check first?"}'
+```
+
+**What it gets right, and why:**
+- **One outage, one incident:** alerts are grouped along the dependency graph in causal direction. Callers join as symptoms. A deeper service that starts failing minutes later is a new incident.
+- **Start from the origin:** the deepest failing service with a cause-pointing alert anchors retrieval and deploy scoring, not whichever alert happened to fire first.
+- **Deploys aren't guilty by recency:** the prompt requires a diff that explains the errors. The S8 decoy (a harmless deploy right before a provider outage) is answered correctly.
+- **Never empty-handed:** if every LLM is down, the incident is still produced with full evidence and rule-based suspects.
 
 ## Retrieval
 

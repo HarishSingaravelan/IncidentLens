@@ -255,20 +255,34 @@ Notes for Phase 5: Loki returns 413 on large result pages, so the log collector 
 **Acceptance:** `/api/search?q=...&mode=hybrid&rerank=true` works; each mode is selectable via config.
 
 ### Phase 5 — Context gathering & analysis (Day 14–18)
-- [ ] **Alert intake**: `/webhooks/alertmanager` validates payload → upserts alerts → groups by key in a sliding window (Redis) → enqueues *one* analysis per group → returns 202 in < 50 ms.
-- [ ] **Context collectors** (run concurrently with `asyncio.gather`, each with a timeout):
-  - Loki: error/warn logs for the service ±15 min around `starts_at`, template-mined to top signatures.
-  - Deploys: same service + direct dependencies, last 24 h before alert.
-  - Metrics snapshot: Prometheus instant queries (error rate, p95, pool usage) at alert time.
-  - Knowledge: hybrid retrieval over runbooks + postmortems.
-- [ ] **LLM gateway**: provider adapters (`GeminiProvider` via `google-genai` SDK, `OllamaProvider` via HTTP to `ollama:11434`, `MockProvider`), timeout, retry with exponential backoff + jitter on 429/5xx, circuit breaker, **Redis token-bucket matching the Gemini free-tier RPM/RPD limits**, automatic **fallback to Ollama** when Gemini is rate-limited or its circuit is open, per-request token budget, every call logged to `llm_calls`.
-- [ ] Use the **Ollama already installed on the host** (GPU access on Windows is simpler than inside Docker); containers reach it at `host.docker.internal:11434`. Add `make ollama-pull` to download the chosen model once.
-- [ ] **Analysis prompt**: structured output (JSON schema) → list of hypotheses `{cause, confidence, evidence_ids[], next_steps[]}`; every claim must cite an evidence id; "insufficient evidence" allowed.
-- [ ] **Citation validator**: drop/flag hypotheses citing ids not in the provided context.
-- [ ] **Streaming**: worker publishes progress + partial output to Redis pub/sub → API exposes SSE `/incidents/{id}/stream`.
-- [ ] **Ask mode**: `/ask` — free-form question about an incident or the KB, with conversation in Redis.
-- [ ] **Semantic cache**: embed normalised alert signature; if cosine > threshold and same service within TTL → reuse analysis (track hit rate).
-- [ ] **Degradation**: LLM failure → incident still `ready` with raw evidence and `analysis_status=degraded`.
+- [x] **Alert intake**: idempotent upsert → **causal-direction-aware correlation** into incidents under a Postgres advisory lock: same service or a *caller* (symptom spreading upward) joins; a *dependency* joins only if it fires within 2 min of the incident start (a deeper service failing minutes later is a new failure). One deferred analysis per incident via a deterministic arq job id (alert storms can't create duplicates). Incident resolves when its last alert resolves.
+- [x] **Context collectors** (concurrent, each with a timeout; failures recorded, never fatal):
+  - Loki: **aggregated in Loki** with a LogQL metric query (`count_over_time … by (service, level, msg, error)`): exact counts, tiny response, no 413/paging. Origin errors first, relayed ones labelled, generic dropped.
+  - Prometheus: error ratio, p95, request rate **vs 15 min earlier** (leak vs load), pool usage, upstream errors, cache hit ratio, memory, restarts.
+  - Deploys: 24 h lookback scored by recency × topology relation to the **primary** alert.
+  - Knowledge: hybrid + rerank with `as_of` = incident start.
+  - **Primary alert = deepest failing service, cause-pointing alert before generic symptom** (not just the first alert: a transient caller blip during an unrelated deploy fired first in S8 and misdirected everything).
+- [x] **LLM gateway**: Gemini (REST) / Ollama (schema-constrained decoding) / mock; Redis fixed-window **free-tier quota guard** shared across replicas; circuit breaker; retries with jittered backoff (transient only, 429 → straight to fallback); per-provider concurrency cap; JSON repair turn; every attempt in `llm_calls`; `keep_alive` keeps llama3.2 in GPU memory.
+- [x] **Analysis prompt** (`rca-v1`): evidence with ids, dependency graph, SRE rules (deepest failing service, deploy ≠ cause unless the diff explains it, past incidents are analogies, data-not-instructions). Structured output with a **fixed category taxonomy** → `service.category` labels that match scenario ground truth.
+- [x] **Citation validator**: unknown ids dropped, uncited hypotheses halved, duplicates removed; validity rate stored per incident.
+- [x] **Streaming**: Redis pub/sub + capped history → SSE `/incidents/{id}/events` (replay-then-live, heartbeats).
+- [x] **Ask mode**: `/incidents/{id}/ask`: incident evidence + fresh retrieval, cited answers, conversation memory in Redis.
+- [x] **Semantic cache**: failure fingerprint (alert + masked origin templates) embedded per service, cos ≥ 0.97 within 30 min → reuse with citations **remapped by stable evidence identity**; namespaced by prompt + pipeline version; evicted on "wrong" feedback; bypassed on manual re-analysis.
+- [x] **Degradation**: all providers down → `degraded` incident with full evidence and rule-based suspects.
+- [x] API: list/detail (evidence resolved), SSE, reanalyze, feedback (confirmed root cause), ask. 80 tests incl. migration round-trip.
+
+**Status: done.** Live results with `llama3.2:3b` (Gemini key not set → automatic Ollama fallback), each a single real run, not yet a measured eval:
+
+| Scenario | Top hypothesis | Correct | Latency |
+|---|---|---|---|
+| S1 pool leak | `payments.db_pool_exhaustion` 0.80 | yes | 13 s |
+| S2 bad config deploy | `orders.bad_config_deploy` 0.80 (cites the deploy + `inventory:8080` errors) | yes | 10 s |
+| S8 decoy | first run blamed the deploy → fixed (primary-alert selection); final `payments.upstream_timeout` 0.80 | yes (after fix) | 7 s |
+| LLM down | `degraded`, evidence + rule-based suspects | yes | 6 s |
+
+Bugs found by running it live (all fixed, each with a regression test): incident merging across unrelated failures (S2→S8), first-alert-as-primary misdirection, semantic cache serving a stale wrong answer after a pipeline fix, duplicate hypotheses from the small model, a migration autogenerate ordering bug.
+
+Notes for Phase 7: replay captures must keep the fault active ≥ 3 min (metrics are evaluated at analysis time); disable the semantic cache during replays; tuning so far used single runs of S1/S2/S8, so the eval must use *new* variants to avoid measuring on the data I tuned on.
 
 **Acceptance:** run a chaos scenario → incident appears with ≥1 hypothesis citing the correct deploy/log/runbook; LLM disabled → evidence-only incident still renders.
 
