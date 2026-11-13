@@ -12,7 +12,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -62,6 +62,10 @@ chaos-reset: ## clear all faults and roll back flagged deploys
 
 deploy: ## fake deploy (make deploy SVC=orders V=bad-config)
 	python victim/deploy.py $(SVC) --variant $(or $(V),benign)
+
+# ---------- knowledge base ----------
+kb-public: ## download public postmortems into data/postmortems/public
+	python scripts/import_public_postmortems.py
 
 # ---------- database ----------
 migrate: ## apply migrations

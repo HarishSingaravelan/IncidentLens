@@ -32,3 +32,7 @@ eval/.cache/
 # victim runtime state (deploy flags, chaos run records)
 victim/.deploy/
 victim/.runs/
+
+# public postmortems are downloaded at setup (source has no license): make kb-public
+data/postmortems/public/*.md
+!data/postmortems/public/README.md
