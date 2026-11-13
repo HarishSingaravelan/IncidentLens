@@ -150,7 +150,15 @@ class QueuePoolTimeout(ServiceError):
     """Mirrors sqlalchemy.exc.TimeoutError raised when the pool is exhausted."""
 
 
+# log it under the name a real SQLAlchemy app would show
+QueuePoolTimeout.__module__ = "sqlalchemy.exc"
+QueuePoolTimeout.__qualname__ = "TimeoutError"
+
+
 # ---------------------------------------------------------------- simulated DB pool
+
+
+_pools: list["DBPool"] = []
 
 
 class DBPool:
@@ -166,6 +174,8 @@ class DBPool:
         self.acquire_timeout = acquire_timeout
         self._sem = asyncio.Semaphore(size)
         self._in_use = 0
+        self._leaks: set[asyncio.Task[None]] = set()
+        _pools.append(self)
         DB_POOL_SIZE.labels(SERVICE).set(size)
         DB_POOL_IN_USE.labels(SERVICE).set(0)
 
@@ -199,7 +209,9 @@ class DBPool:
     async def query(self, sql: str, ms: tuple[float, float] = (3, 15)) -> None:
         if chaos.db_leak_rate and random.random() < chaos.db_leak_rate:
             await self._acquire()
-            asyncio.get_running_loop().create_task(self._hold_leaked(sql))
+            task = asyncio.get_running_loop().create_task(self._hold_leaked(sql))
+            self._leaks.add(task)
+            task.add_done_callback(self._leaks.discard)
             await asyncio.sleep(random.uniform(*ms) / 1000)
             return
         async with self.connection():
@@ -207,16 +219,23 @@ class DBPool:
 
     async def _hold_leaked(self, sql: str) -> None:
         """A transaction that never commits: holds the connection for minutes."""
-        await asyncio.sleep(15)
-        log.warning(
-            "slow query still running",
-            duration_ms=15000,
-            sql=sql,
-            pool_in_use=self._in_use,
-            pool_size=self.size,
-        )
-        await asyncio.sleep(285)
-        self._release()
+        try:
+            await asyncio.sleep(15)
+            log.warning(
+                "slow query still running",
+                duration_ms=15000,
+                sql=sql,
+                pool_in_use=self._in_use,
+                pool_size=self.size,
+            )
+            await asyncio.sleep(285)
+        finally:
+            self._release()
+
+    def release_leaked(self) -> None:
+        """What a restart would do: kill the stuck transactions."""
+        for task in list(self._leaks):
+            task.cancel()
 
 
 # ---------------------------------------------------------------- upstream calls
@@ -352,6 +371,8 @@ def create_app(
         for key, field in Chaos.model_fields.items():
             setattr(chaos, key, field.default)
         _leaked.clear()
+        for pool in _pools:
+            pool.release_leaked()
         if on_chaos_change:
             await on_chaos_change(chaos)
         return chaos

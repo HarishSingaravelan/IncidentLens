@@ -2,6 +2,7 @@
 # Windows: use the MSYS2 make (C:\msys64\usr\bin\make.exe) or run the commands by hand.
 
 COMPOSE := docker compose
+VICTIM  := docker compose -f docker-compose.yml -f docker-compose.victim.yml
 BACKEND := backend
 # virtualenv layout differs on Windows (Scripts/) vs Linux/macOS (bin/)
 ifneq ($(or $(filter Windows_NT,$(OS)),$(wildcard $(BACKEND)/.venv/Scripts)),)
@@ -11,7 +12,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -36,6 +37,31 @@ scale: ## scale api replicas (make scale N=4)
 
 .env:
 	cp .env.example .env
+
+# ---------- demo shop (victim) + monitoring ----------
+victim-up: .env ## start core stack + demo shop + prometheus/alertmanager/loki
+	$(VICTIM) up -d --build
+
+victim-down: ## stop everything (core + demo shop)
+	$(VICTIM) down
+
+victim-logs: ## follow demo shop logs (make victim-logs S=payments)
+	$(VICTIM) logs -f $(or $(S),gateway orders payments inventory)
+
+chaos-list: ## list failure scenarios
+	python victim/chaos.py list
+
+chaos: ## run a failure scenario (make chaos S=S1)
+	python victim/chaos.py run $(S)
+
+chaos-status: ## show active faults and deploy flags
+	python victim/chaos.py status
+
+chaos-reset: ## clear all faults and roll back flagged deploys
+	python victim/chaos.py reset
+
+deploy: ## fake deploy (make deploy SVC=orders V=bad-config)
+	python victim/deploy.py $(SVC) --variant $(or $(V),benign)
 
 # ---------- database ----------
 migrate: ## apply migrations

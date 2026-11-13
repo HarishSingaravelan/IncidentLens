@@ -1,14 +1,18 @@
 """gateway: public edge of the shop. Fans requests out to orders."""
 
 import asyncio
+import json
 import os
 
 from pydantic import BaseModel
 
-from shop.common import call_upstream, create_app, log, run
+from shop.common import call_upstream, create_app, log, request_id_var, run
 
 ORDERS_URL = os.environ.get("ORDERS_URL", "http://orders:8000")
 MEM_LIMIT_MB = int(os.environ.get("MEM_LIMIT_MB", "256"))
+# feature flag shipped by a deploy: memoise rendered catalogue per client session
+RESPONSE_CACHE = os.environ.get("FEATURE_RESPONSE_CACHE", "false") == "true"
+_response_cache: dict[str, bytes] = {}  # bug: keyed per request, never evicted
 
 
 def _rss_mb() -> float:
@@ -48,7 +52,13 @@ class CheckoutIn(BaseModel):
 
 @app.get("/products")
 async def products() -> list[dict[str, object]]:
-    return await call_upstream("orders", "GET", f"{ORDERS_URL}/catalog", timeout=5.0)  # type: ignore[no-any-return]
+    items: list[dict[str, object]] = await call_upstream(
+        "orders", "GET", f"{ORDERS_URL}/catalog", timeout=5.0
+    )
+    if RESPONSE_CACHE:
+        # rendered page with per-session personalisation padding (~150 KB)
+        _response_cache[request_id_var.get()] = json.dumps(items).encode() * 80
+    return items
 
 
 @app.post("/checkout")
