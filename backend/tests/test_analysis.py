@@ -59,7 +59,7 @@ def test_validate_citations_drops_hallucinated_ids_and_penalises() -> None:
         summary="s",
         hypotheses=[
             hyp(evidence_ids=["L1", "L9", "L1"], confidence=0.6),
-            hyp(evidence_ids=["X7"], confidence=0.9),
+            hyp(cause="other cause", evidence_ids=["X7"], confidence=0.9),
         ],
     )
     hyps, stats = analyzer.validate_citations(out, ctx_with("L1"))
