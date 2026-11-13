@@ -276,3 +276,55 @@ async def test_collector_failure_is_recorded_not_fatal(
     assert (
         json.dumps(inc.analysis["evidence"]).count('"kind": "deploy"') == 1
     )  # DB collectors still ran
+
+
+async def test_semantic_cache_reuses_analysis_for_repeat_failure(
+    incident: str, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.analysis import cache as semcache
+    from app.redis_client import redis
+
+    await redis.flushdb()
+    settings = get_settings().model_copy(update={"semantic_cache_enabled": True})
+    monkeypatch.setattr(semcache, "get_settings", lambda: settings)
+    monkeypatch.setattr(semcache, "get_embedder", lambda: FakeEmbedder())
+    answer = AnalysisOut(summary="pool leak", hypotheses=[hyp(evidence_ids=["L1", "D1"])])
+    use_llm(monkeypatch, answer.model_dump_json())  # the LLM can answer exactly once
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake_observability)) as http:
+        await analyzer.analyze_incident(incident, http)
+
+        # same failure re-fires an hour later (outside the grouping window): new incident
+        alert = {
+            "status": "firing",
+            "labels": {
+                "alertname": "DBPoolSaturated",
+                "service": "payments",
+                "severity": "critical",
+            },
+            "annotations": {"summary": "payments: DB pool 100% in use"},
+            "startsAt": (T0 + timedelta(hours=1)).isoformat(),
+            "fingerprint": "fp2",
+        }
+        await client.post(
+            "/api/webhooks/alertmanager",
+            json={"status": "firing", "receiver": "x", "alerts": [alert]},
+        )
+        async with SessionLocal() as s:
+            second = str(
+                (await s.scalars(select(Incident.id).where(Incident.id != incident))).one()
+            )
+        result = await analyzer.analyze_incident(second, http)
+
+    assert result["status"] == "ready"
+    async with SessionLocal() as s:
+        inc = await s.get(Incident, second)
+        hyps = (await s.scalars(select(Hypothesis).where(Hypothesis.incident_id == second))).all()
+    assert inc is not None and inc.analysis is not None
+    assert (
+        inc.analysis["cache"]["hit"] is True
+        and inc.analysis["cache"]["source_incident"] == incident
+    )
+    assert inc.analysis["llm"]["provider"] is None  # no LLM call
+    assert hyps[0].cause_label == "payments.db_pool_exhaustion"
+    # citations remapped by identity: same log template, same deploy sha (still in the 24h lookback)
+    assert {e["id"] for e in hyps[0].evidence} == {"L1", "D1"}

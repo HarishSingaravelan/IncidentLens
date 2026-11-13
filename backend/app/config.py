@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     incident_window_min: int = 15  # related alerts within this window join one incident
     analysis_defer_s: int = 20  # wait for sibling alerts before analysing (like group_wait)
     analysis_rerank: bool = True
+    semantic_cache_enabled: bool = True  # disable for eval replays
+    semantic_cache_threshold: float = 0.97
+    semantic_cache_ttl_s: int = 1800
 
     # ---- knowledge base / ingestion ----
     data_dir: str = "/data"

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
+from app.analysis import cache as semcache
 from app.analysis import events
 from app.analysis.context import IncidentContext, gather_context
 from app.analysis.prompt import PROMPT_VERSION, SYSTEM, build_prompt
@@ -136,24 +137,40 @@ async def analyze_incident(
         errors=ctx.errors,
     )
 
-    prompt = build_prompt(ctx, get_topology())
-    req = LLMRequest(
-        system=SYSTEM, prompt=prompt, purpose="analysis", max_tokens=1500, incident_id=iid
-    )
-    await events.publish(incident_id, "llm", "Asking the model for root-cause hypotheses")
     llm: LLMResponse | None = None
     llm_error: str | None = None
-    try:
-        out, llm = await get_gateway().complete_json(req, AnalysisOut)
-        hyps, citation_stats = validate_citations(out, ctx)
-        summary, insufficient, status = out.summary, out.insufficient_evidence, "ready"
-    except (AllProvidersFailed, ValidationError, ValueError) as e:
-        llm_error = f"{type(e).__name__}: {e}"[:500]
-        log.warning("analysis_degraded", incident_id=incident_id, error=llm_error)
-        hyps = fallback_hypotheses(ctx)
-        citation_stats = {}
-        summary = "LLM unavailable: showing the collected evidence and rule-based suspects."
-        insufficient, status = False, "degraded"
+    cache_info: dict[str, Any] = {"hit": False}
+    cache_service = services[0] if services else "unknown"
+    cached, similarity = await semcache.lookup(cache_service, ctx)
+    cache_info["similarity"] = similarity
+    if cached is not None:
+        cache_info.update(hit=True, source_incident=cached["incident_id"])
+        await events.publish(
+            incident_id, "cache_hit", f"Same failure seen recently (similarity {similarity:.3f})"
+        )
+        hyps, citation_stats = validate_citations(
+            AnalysisOut(summary=cached["summary"], hypotheses=semcache.rehydrate(cached, ctx)),
+            ctx,
+        )
+        summary, insufficient, status = cached["summary"], False, "ready"
+    else:
+        prompt = build_prompt(ctx, get_topology())
+        req = LLMRequest(
+            system=SYSTEM, prompt=prompt, purpose="analysis", max_tokens=1500, incident_id=iid
+        )
+        await events.publish(incident_id, "llm", "Asking the model for root-cause hypotheses")
+        try:
+            out, llm = await get_gateway().complete_json(req, AnalysisOut)
+            hyps, citation_stats = validate_citations(out, ctx)
+            summary, insufficient, status = out.summary, out.insufficient_evidence, "ready"
+            await semcache.store(cache_service, ctx, summary, hyps)
+        except (AllProvidersFailed, ValidationError, ValueError) as e:
+            llm_error = f"{type(e).__name__}: {e}"[:500]
+            log.warning("analysis_degraded", incident_id=incident_id, error=llm_error)
+            hyps = fallback_hypotheses(ctx)
+            citation_stats = {}
+            summary = "LLM unavailable: showing the collected evidence and rule-based suspects."
+            insufficient, status = False, "degraded"
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     analysis = {
@@ -166,6 +183,7 @@ async def analyze_incident(
         "collector_errors": ctx.errors,
         "timings_ms": {**ctx.timings_ms, "total": latency_ms},
         "citations": citation_stats,
+        "cache": cache_info,
         "llm": {
             "provider": llm.provider if llm else None,
             "model": llm.model if llm else None,

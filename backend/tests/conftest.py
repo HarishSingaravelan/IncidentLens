@@ -12,6 +12,7 @@ os.environ.setdefault("POSTGRES_PORT", "5433")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
 os.environ["ANALYSIS_RERANK"] = "false"  # no cross-encoder download in unit tests
 os.environ["ANALYSIS_DEFER_S"] = "0"
+os.environ["SEMANTIC_CACHE_ENABLED"] = "false"  # enabled explicitly in its own test
 # repo data dir (topology.yaml etc.) instead of the container path /data
 os.environ.setdefault(
     "DATA_DIR", os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "data")
