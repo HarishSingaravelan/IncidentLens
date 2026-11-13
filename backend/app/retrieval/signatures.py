@@ -76,7 +76,8 @@ def _error_type(error: str | None) -> str | None:
 
 
 def mine_signatures(records: Iterable[dict[str, Any]], top: int = 10) -> list[Signature]:
-    """records: parsed JSON log lines with at least `msg`; optional service, level, error.
+    """records: parsed JSON log lines with at least `msg`; optional service, level, error,
+    and `_count` when the input is already aggregated (one record per distinct line).
 
     For generic messages ("unhandled exception") the template uses the error text instead,
     so a KeyError and a TypeError don't collapse into one signature."""
@@ -93,7 +94,7 @@ def mine_signatures(records: Iterable[dict[str, Any]], top: int = 10) -> list[Si
         if msg.lower() in GENERIC and err:
             text = str(err).split(":", 1)[-1].strip() or msg
         key = (str(r.get("service", "?")), mask(text), str(r.get("level", "?")), etype)
-        counts[key] += 1
+        counts[key] += int(r.get("_count", 1))  # pre-aggregated input (Loki) carries counts
         examples.setdefault(key, f"{msg} | {err}" if err else msg)
         samples.setdefault(key, text)
 

@@ -1,0 +1,211 @@
+"""Root-cause analysis: context -> prompt -> LLM (structured) -> validated hypotheses.
+
+If every LLM provider fails, the incident is still useful: it is stored as `degraded` with
+the collected evidence and rule-based suspects (top origin error, correlated deploy).
+"""
+
+import time
+import uuid
+from dataclasses import asdict
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import structlog
+from pydantic import ValidationError
+from sqlalchemy import delete, select
+from sqlalchemy.orm import selectinload
+
+from app.analysis import events
+from app.analysis.context import IncidentContext, gather_context
+from app.analysis.prompt import PROMPT_VERSION, SYSTEM, build_prompt
+from app.analysis.schema import AnalysisOut, HypothesisOut, to_label
+from app.db import SessionLocal
+from app.llm.gateway import get_gateway
+from app.llm.types import AllProvidersFailed, LLMRequest, LLMResponse
+from app.models import Hypothesis, Incident
+from app.retrieval.topology import get_topology
+
+log = structlog.get_logger()
+
+
+def validate_citations(
+    out: AnalysisOut, ctx: IncidentContext
+) -> tuple[list[HypothesisOut], dict[str, Any]]:
+    """Keep only evidence ids that exist; penalise hypotheses left without support."""
+    known = set(ctx.by_id())
+    cited = invalid = 0
+    uncited: list[int] = []
+    hyps: list[HypothesisOut] = []
+    for h in out.hypotheses:
+        unique = list(dict.fromkeys(h.evidence_ids))  # a repeated id is not a bad citation
+        valid = [i for i in unique if i in known]
+        cited += len(unique)
+        invalid += len(unique) - len(valid)
+        h = h.model_copy(update={"evidence_ids": valid})
+        if not valid:
+            h = h.model_copy(update={"confidence": round(h.confidence * 0.5, 3)})
+            uncited.append(len(hyps))
+        hyps.append(h)
+    hyps.sort(key=lambda h: h.confidence, reverse=True)
+    stats = {
+        "citations": cited,
+        "invalid_citations": invalid,
+        "citation_validity": round((cited - invalid) / cited, 3) if cited else None,
+        "uncited_hypotheses": len(uncited),
+    }
+    return hyps, stats
+
+
+def fallback_hypotheses(ctx: IncidentContext) -> list[HypothesisOut]:
+    """No LLM: surface the strongest raw signals so the responder isn't left empty-handed."""
+    out: list[HypothesisOut] = []
+    origin = [e for e in ctx.logs if not e.meta.get("relayed")]
+    if origin:
+        e = origin[0]
+        out.append(
+            HypothesisOut(
+                cause=f"Most frequent origin error: {e.text[:200]}",
+                category="other",
+                origin_service=e.meta.get("service", "unknown")
+                if e.meta.get("service") in {"gateway", "orders", "payments", "inventory"}
+                else "unknown",
+                confidence=0.3,
+                evidence_ids=[e.id],
+                reasoning="Rule-based suspect (LLM unavailable): highest-volume non-relayed error.",
+                next_steps=[
+                    "Read the matching runbook below",
+                    "Check the service's recent changes",
+                ],
+            )
+        )
+    if ctx.deploys and ctx.deploys[0].meta.get("score", 0) >= 0.3:
+        d = ctx.deploys[0]
+        out.append(
+            HypothesisOut(
+                cause=f"Recent deploy may be related: {d.text[:200]}",
+                category="other",
+                origin_service="unknown",
+                confidence=0.2,
+                evidence_ids=[d.id],
+                reasoning="Rule-based suspect (LLM unavailable): deploy shortly before the alerts "
+                "on a related service.",
+                next_steps=[
+                    "Compare the deploy diff with the error signature",
+                    "Consider rollback",
+                ],
+            )
+        )
+    return out
+
+
+def _evidence_json(ctx: IncidentContext) -> list[dict[str, Any]]:
+    return [asdict(e) for e in ctx.evidence]
+
+
+async def analyze_incident(
+    incident_id: str, client: httpx.AsyncClient, at: datetime | None = None
+) -> dict[str, Any]:
+    started = time.perf_counter()
+    iid = uuid.UUID(incident_id)
+    async with SessionLocal() as session:
+        incident = await session.scalar(
+            select(Incident).where(Incident.id == iid).options(selectinload(Incident.alerts))
+        )
+        if incident is None:
+            return {"error": "incident not found"}
+        alerts = list(incident.alerts)
+        services = list(incident.services)
+        started_at = incident.started_at
+
+    at = at or datetime.now(UTC)
+    await events.publish(incident_id, "collecting", "Collecting logs, metrics, deploys")
+    ctx = await gather_context(incident_id, alerts, services, started_at, at, client)
+    await events.publish(
+        incident_id,
+        "context_ready",
+        f"Collected {len(ctx.evidence)} pieces of evidence",
+        counts={
+            k: len(getattr(ctx, k)) for k in ("alerts", "logs", "metrics", "deploys", "knowledge")
+        },
+        errors=ctx.errors,
+    )
+
+    prompt = build_prompt(ctx, get_topology())
+    req = LLMRequest(
+        system=SYSTEM, prompt=prompt, purpose="analysis", max_tokens=1500, incident_id=iid
+    )
+    await events.publish(incident_id, "llm", "Asking the model for root-cause hypotheses")
+    llm: LLMResponse | None = None
+    llm_error: str | None = None
+    try:
+        out, llm = await get_gateway().complete_json(req, AnalysisOut)
+        hyps, citation_stats = validate_citations(out, ctx)
+        summary, insufficient, status = out.summary, out.insufficient_evidence, "ready"
+    except (AllProvidersFailed, ValidationError, ValueError) as e:
+        llm_error = f"{type(e).__name__}: {e}"[:500]
+        log.warning("analysis_degraded", incident_id=incident_id, error=llm_error)
+        hyps = fallback_hypotheses(ctx)
+        citation_stats = {}
+        summary = "LLM unavailable: showing the collected evidence and rule-based suspects."
+        insufficient, status = False, "degraded"
+
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    analysis = {
+        "summary": summary,
+        "insufficient_evidence": insufficient,
+        "prompt_version": PROMPT_VERSION,
+        "analysed_at": at.isoformat(),
+        "retrieval_query": ctx.retrieval_query,
+        "evidence": _evidence_json(ctx),
+        "collector_errors": ctx.errors,
+        "timings_ms": {**ctx.timings_ms, "total": latency_ms},
+        "citations": citation_stats,
+        "llm": {
+            "provider": llm.provider if llm else None,
+            "model": llm.model if llm else None,
+            "prompt_tokens": llm.prompt_tokens if llm else None,
+            "output_tokens": llm.output_tokens if llm else None,
+            "latency_ms": llm.latency_ms if llm else None,
+            "attempts": [asdict(a) for a in llm.attempts] if llm else [],
+            "error": llm_error,
+        },
+    }
+
+    async with SessionLocal() as session, session.begin():
+        await session.execute(delete(Hypothesis).where(Hypothesis.incident_id == iid))
+        for rank, h in enumerate(hyps, 1):
+            session.add(
+                Hypothesis(
+                    incident_id=iid,
+                    rank=rank,
+                    cause=h.cause,
+                    cause_label=to_label(h.origin_service, h.category)
+                    if h.category != "other"
+                    else None,
+                    confidence=h.confidence,
+                    evidence=[{"id": i} for i in h.evidence_ids],
+                    next_steps=h.next_steps,
+                    reasoning=h.reasoning,
+                    category=h.category,
+                    origin_service=h.origin_service,
+                )
+            )
+        inc = await session.get(Incident, iid)
+        assert inc is not None
+        inc.status = status
+        inc.analysis = analysis
+        inc.latency_ms = latency_ms
+
+    top = hyps[0].cause if hyps else "no hypothesis"
+    await events.publish(
+        incident_id, "done", f"Analysis {status} in {latency_ms / 1000:.1f}s: {top}", status=status
+    )
+    log.info(
+        "analysis_done",
+        incident_id=incident_id,
+        status=status,
+        latency_ms=latency_ms,
+        provider=llm.provider if llm else None,
+    )
+    return {"status": status, "latency_ms": latency_ms, "hypotheses": len(hyps)}

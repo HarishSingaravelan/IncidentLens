@@ -154,6 +154,9 @@ class Hypothesis(TimestampMixin, Base):
     confidence: Mapped[float] = mapped_column(Float)
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     next_steps: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    reasoning: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(32))
+    origin_service: Mapped[str | None] = mapped_column(String(64))
 
     incident: Mapped[Incident] = relationship(back_populates="hypotheses")
 
