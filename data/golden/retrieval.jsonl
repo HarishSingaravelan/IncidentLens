@@ -1,0 +1,150 @@
+{"id": "sym-01", "type": "symptom", "q": "QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00", "relevant": ["runbooks/db-pool-saturated.md", "PM-2025-014", "PM-2025-031", "PM-2026-007"]}
+{"id": "sym-02", "type": "symptom", "q": "payments DB pool 100% in use, slow query still running UPDATE payments SET status", "relevant": ["runbooks/db-pool-saturated.md", "PM-2025-014", "PM-2025-031"]}
+{"id": "sym-03", "type": "symptom", "q": "cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed", "relevant": ["runbooks/upstream-connection-errors.md", "PM-2025-040", "PM-2026-012"]}
+{"id": "sym-04", "type": "symptom", "q": "orders cannot connect to upstream payments Name or service not known", "relevant": ["runbooks/upstream-connection-errors.md", "PM-2025-022"]}
+{"id": "sym-05", "type": "symptom", "q": "upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges)", "relevant": ["runbooks/payment-provider-outage.md", "runbooks/upstream-timeouts.md", "PM-2025-011", "PM-2025-033"]}
+{"id": "sym-06", "type": "symptom", "q": "upstream inventory timed out after 3.0s GET http://inventory:8000/items; inventory p95 latency 2.9s", "relevant": ["runbooks/high-latency.md", "runbooks/upstream-timeouts.md", "PM-2025-018", "PM-2025-036", "PM-2026-015"]}
+{"id": "sym-07", "type": "symptom", "q": "builtins.KeyError: 'EUR' in convert_to_usd, 24% of payments requests failing", "relevant": ["PM-2026-018", "PM-2025-019", "runbooks/feature-flags.md"]}
+{"id": "sym-08", "type": "symptom", "q": "cache miss, loading catalog from inventory; orders cache hit rate 3%", "relevant": ["runbooks/cache-hit-rate-low.md", "PM-2025-025", "PM-2026-021"]}
+{"id": "sym-09", "type": "symptom", "q": "gateway memory usage high rss_mb 230 limit_mb 256 usage_pct 90", "relevant": ["runbooks/memory-high.md", "PM-2025-027", "PM-2026-003"]}
+{"id": "sym-10", "type": "symptom", "q": "ServiceCrashLooping gateway restarted 2 times in 5m after deploy", "relevant": ["runbooks/crash-looping.md", "runbooks/memory-high.md", "PM-2025-027"]}
+{"id": "sym-11", "type": "symptom", "q": "HighErrorRate payments 73% of requests failing, DBPoolSaturated payments", "relevant": ["runbooks/db-pool-saturated.md", "runbooks/high-error-rate.md", "PM-2025-014"]}
+{"id": "sym-12", "type": "symptom", "q": "UpstreamConnectionErrors orders -> inventory right after orders deploy", "relevant": ["runbooks/upstream-connection-errors.md", "PM-2026-012", "PM-2025-022", "runbooks/rollback-deploy.md"]}
+{"id": "sym-13", "type": "symptom", "q": "UpstreamTimeouts payments upstream payment-provider, checkout 504", "relevant": ["runbooks/payment-provider-outage.md", "runbooks/upstream-timeouts.md", "PM-2025-011"]}
+{"id": "sym-14", "type": "symptom", "q": "CacheHitRateLow orders, DBPoolSaturated inventory, HighLatencyP95 inventory", "relevant": ["runbooks/cache-hit-rate-low.md", "PM-2025-025", "PM-2026-021"]}
+{"id": "sym-15", "type": "symptom", "q": "MemoryHigh gateway RSS above 180MiB", "relevant": ["runbooks/memory-high.md", "PM-2025-027"]}
+{"id": "sym-16", "type": "symptom", "q": "ServiceDown orders, Prometheus cannot scrape", "relevant": ["runbooks/service-down.md"]}
+{"id": "sym-17", "type": "symptom", "q": "upstream orders returned 502 for POST http://orders:8000/orders", "relevant": ["runbooks/high-error-rate.md", "runbooks/service-gateway.md"]}
+{"id": "sym-18", "type": "symptom", "q": "unhandled exception AttributeError: 'NoneType' object has no attribute 'discount_pct' in orders", "relevant": ["PM-2025-044"]}
+{"id": "sym-19", "type": "symptom", "q": "upstream payment-provider rejected request: 429 Too Many Requests", "relevant": ["PM-2026-009"]}
+{"id": "sym-20", "type": "symptom", "q": "Temporary failure in name resolution from gateway, orders and payments at the same time", "relevant": ["PM-2025-016"]}
+{"id": "sym-21", "type": "symptom", "q": "terminating connection due to administrator command, could not connect to server, all writes failing", "relevant": ["PM-2025-021"]}
+{"id": "sym-22", "type": "symptom", "q": "Connection refused calling orders on port 8080 from gateway", "relevant": ["PM-2025-040", "runbooks/upstream-connection-errors.md"]}
+{"id": "sym-23", "type": "symptom", "q": "error sending batch 500 no space left on device, Loki queries return nothing", "relevant": ["PM-2025-038"]}
+{"id": "sym-24", "type": "symptom", "q": "401 on login for a third of requests, tokens not yet valid", "relevant": ["PM-2025-042"]}
+{"id": "sym-25", "type": "symptom", "q": "OOMKilled true on orders, payments and gateway but none near their own memory limit", "relevant": ["PM-2026-020"]}
+{"id": "sym-26", "type": "symptom", "q": "orders p95 1.4s, log line rate up 40x after deploy, LOG_LEVEL=DEBUG", "relevant": ["PM-2026-014"]}
+{"id": "sym-27", "type": "symptom", "q": "api requests return text/html index.html with status 200, mobile app crashes parsing JSON", "relevant": ["PM-2026-010"]}
+{"id": "sym-28", "type": "symptom", "q": "HighErrorRate payments 80% but no matching error logs, fired right after Prometheus config reload", "relevant": ["PM-2026-005"]}
+{"id": "sym-29", "type": "symptom", "q": "orders DBPoolSaturated, sessions active waiting on Lock wait_event_type during ALTER TABLE", "relevant": ["PM-2026-001"]}
+{"id": "sym-30", "type": "symptom", "q": "traffic dropped to zero at the edge, no errors in gateway, synthetic check fails", "relevant": ["PM-2025-009"]}
+{"id": "sym-31", "type": "symptom", "q": "gateway request rate jumped 8x in two minutes, pools saturated across orders and inventory", "relevant": ["PM-2025-029"]}
+{"id": "sym-32", "type": "symptom", "q": "redis evicted_keys growing by thousands per minute, catalog:v1 TTL -2", "relevant": ["runbooks/redis-operations.md", "PM-2026-021"]}
+{"id": "sym-33", "type": "symptom", "q": "inventory reserve p95 from 15ms to 2.4s after migration 0042_stock_partitioning", "relevant": ["PM-2025-018"]}
+{"id": "sym-34", "type": "symptom", "q": "inventory slow on every endpoint, no deploy, host CPU saturated by batch job", "relevant": ["PM-2025-036"]}
+{"id": "sym-35", "type": "symptom", "q": "disk queue depth high on inventory database volume, burst credits exhausted", "relevant": ["PM-2026-015"]}
+{"id": "q-01", "type": "question", "q": "how do I tell a connection leak apart from the pool simply being too small for the load?", "relevant": ["runbooks/db-pool-saturated.md"]}
+{"id": "q-02", "type": "question", "q": "what is the procedure to roll back a bad deploy?", "relevant": ["runbooks/rollback-deploy.md"]}
+{"id": "q-03", "type": "question", "q": "which feature flags exist and what can go wrong with them?", "relevant": ["runbooks/feature-flags.md"]}
+{"id": "q-04", "type": "question", "q": "what should we do when the payment provider is down?", "relevant": ["runbooks/payment-provider-outage.md", "PM-2025-011"]}
+{"id": "q-05", "type": "question", "q": "when does restarting a service actually help and when does it not?", "relevant": ["runbooks/restart-service.md"]}
+{"id": "q-06", "type": "question", "q": "how do I check whether redis is evicting keys?", "relevant": ["runbooks/redis-operations.md"]}
+{"id": "q-07", "type": "question", "q": "what timeouts do orders and gateway use when calling their dependencies?", "relevant": ["runbooks/upstream-timeouts.md", "runbooks/service-orders.md", "runbooks/service-gateway.md"]}
+{"id": "q-08", "type": "question", "q": "how many database connections does each service have?", "relevant": ["runbooks/db-pool-saturated.md", "runbooks/service-payments.md", "runbooks/service-inventory.md", "runbooks/service-orders.md"]}
+{"id": "q-09", "type": "question", "q": "why does inventory get overloaded when the orders cache stops working?", "relevant": ["runbooks/cache-hit-rate-low.md", "runbooks/service-inventory.md", "PM-2025-025"]}
+{"id": "q-10", "type": "question", "q": "which service is the origin when gateway, orders and payments are all erroring?", "relevant": ["runbooks/high-error-rate.md"]}
+{"id": "q-11", "type": "question", "q": "how do I follow latency down the call chain to find the slow service?", "relevant": ["runbooks/high-latency.md", "PM-2025-018"]}
+{"id": "q-12", "type": "question", "q": "what does it mean when a process keeps restarting with exit code 137?", "relevant": ["runbooks/crash-looping.md", "runbooks/memory-high.md"]}
+{"id": "q-13", "type": "question", "q": "how much memory does the gateway normally use and what is its limit?", "relevant": ["runbooks/memory-high.md", "runbooks/service-gateway.md"]}
+{"id": "q-14", "type": "question", "q": "which currencies does payments support and what is the traffic mix?", "relevant": ["runbooks/service-payments.md"]}
+{"id": "q-15", "type": "question", "q": "what endpoints does the orders service expose?", "relevant": ["runbooks/service-orders.md"]}
+{"id": "q-16", "type": "question", "q": "how expensive is the inventory items query?", "relevant": ["runbooks/service-inventory.md", "runbooks/high-latency.md"]}
+{"id": "q-17", "type": "question", "q": "who should be paged when inventory alerts fire but nothing changed in inventory?", "relevant": ["runbooks/service-inventory.md", "PM-2026-012", "PM-2025-025"]}
+{"id": "q-18", "type": "question", "q": "have we had an incident where a deploy was blamed but wasn't the cause?", "relevant": ["PM-2025-033"]}
+{"id": "q-19", "type": "question", "q": "have we ever had a memory leak from an in-process cache or dictionary?", "relevant": ["PM-2026-003", "PM-2025-027"]}
+{"id": "q-20", "type": "question", "q": "past incidents where a typo in a config file broke checkout", "relevant": ["PM-2025-022"]}
+{"id": "q-21", "type": "question", "q": "did we ever have retries holding database transactions open?", "relevant": ["PM-2026-007"]}
+{"id": "q-22", "type": "question", "q": "what happened during the Cyber Monday outage?", "relevant": ["PM-2025-044"]}
+{"id": "q-23", "type": "question", "q": "why should we never do network calls inside a database transaction?", "relevant": ["PM-2025-031"]}
+{"id": "q-24", "type": "question", "q": "what went wrong with the partial refunds feature?", "relevant": ["PM-2025-014"]}
+{"id": "q-25", "type": "question", "q": "what is the difference between a provider outage and provider rate limiting?", "relevant": ["PM-2026-009", "runbooks/payment-provider-outage.md"]}
+{"id": "q-26", "type": "question", "q": "how did a currency missing from a lookup table break payments?", "relevant": ["PM-2025-019", "PM-2026-018"]}
+{"id": "q-27", "type": "question", "q": "should I raise timeouts during an incident?", "relevant": ["runbooks/upstream-timeouts.md"]}
+{"id": "q-28", "type": "question", "q": "should I flush the cache in production to fix stale data?", "relevant": ["runbooks/redis-operations.md", "PM-2025-025"]}
+{"id": "q-29", "type": "question", "q": "what is the blast radius if payments goes down?", "relevant": ["runbooks/service-down.md"]}
+{"id": "q-30", "type": "question", "q": "how do I enable or disable a feature flag quickly?", "relevant": ["runbooks/feature-flags.md", "runbooks/rollback-deploy.md"]}
+{"id": "q-31", "type": "question", "q": "what does Name or service not known tell me about the problem?", "relevant": ["runbooks/upstream-connection-errors.md", "PM-2025-022"]}
+{"id": "q-32", "type": "question", "q": "how do we keep our TLS certificates from expiring?", "relevant": ["PM-2025-009"]}
+{"id": "q-33", "type": "question", "q": "what happens to writes during a postgres primary failover?", "relevant": ["PM-2025-021"]}
+{"id": "q-34", "type": "question", "q": "how should schema migrations be run to avoid locking tables?", "relevant": ["PM-2026-001"]}
+{"id": "q-35", "type": "question", "q": "how do I know if an alert is a false positive caused by monitoring itself?", "relevant": ["PM-2026-005"]}
+{"id": "q-36", "type": "question", "q": "what should we do before a planned flash sale?", "relevant": ["PM-2025-029", "PM-2026-009"]}
+{"id": "q-37", "type": "question", "q": "why did checkout fail but product pages keep working for 30 seconds?", "relevant": ["runbooks/upstream-connection-errors.md", "PM-2026-012"]}
+{"id": "q-38", "type": "question", "q": "is the payment provider an external dependency we operate?", "relevant": ["runbooks/service-payments.md", "runbooks/payment-provider-outage.md"]}
+{"id": "q-39", "type": "question", "q": "what metric shows how long requests wait for a database connection?", "relevant": ["runbooks/high-latency.md", "runbooks/db-pool-saturated.md"]}
+{"id": "q-40", "type": "question", "q": "how did NTP or clock drift cause login failures?", "relevant": ["PM-2025-042"]}
+{"id": "para-01", "type": "paraphrase", "q": "the app keeps borrowing database handles and never hands them back", "relevant": ["runbooks/db-pool-saturated.md", "PM-2025-014"]}
+{"id": "para-02", "type": "paraphrase", "q": "the third party that charges cards is not answering", "relevant": ["runbooks/payment-provider-outage.md", "PM-2025-011"]}
+{"id": "para-03", "type": "paraphrase", "q": "a release pointed one service at the wrong address for another", "relevant": ["PM-2025-022", "PM-2026-012", "PM-2025-040"]}
+{"id": "para-04", "type": "paraphrase", "q": "the process grows until the kernel kills it and it comes back", "relevant": ["runbooks/memory-high.md", "runbooks/crash-looping.md", "PM-2025-027"]}
+{"id": "para-05", "type": "paraphrase", "q": "the stored copy of the product list keeps vanishing so the backing service is hammered", "relevant": ["runbooks/cache-hit-rate-low.md", "PM-2025-025", "PM-2026-021"]}
+{"id": "para-06", "type": "paraphrase", "q": "a leaf service got sluggish and everything upstream of it slowed down too", "relevant": ["runbooks/high-latency.md", "PM-2025-018", "PM-2025-036", "PM-2026-015"]}
+{"id": "para-07", "type": "paraphrase", "q": "customers paying in euros all get an error after the latest release", "relevant": ["PM-2026-018"]}
+{"id": "para-08", "type": "paraphrase", "q": "customers in India cannot pay", "relevant": ["PM-2025-019"]}
+{"id": "para-09", "type": "paraphrase", "q": "the certificate on the public website ran out", "relevant": ["PM-2025-009"]}
+{"id": "para-10", "type": "paraphrase", "q": "looking up hostnames intermittently failed for every service", "relevant": ["PM-2025-016"]}
+{"id": "para-11", "type": "paraphrase", "q": "the main database switched to its replica and writes failed briefly", "relevant": ["PM-2025-021"]}
+{"id": "para-12", "type": "paraphrase", "q": "a marketing promotion brought far more shoppers than we could serve", "relevant": ["PM-2025-029"]}
+{"id": "para-13", "type": "paraphrase", "q": "the log store filled its storage and silently stopped accepting data", "relevant": ["PM-2025-038"]}
+{"id": "para-14", "type": "paraphrase", "q": "one server's time was minutes ahead so sessions were rejected", "relevant": ["PM-2025-042"]}
+{"id": "para-15", "type": "paraphrase", "q": "the edge router sent backend calls to the web page instead", "relevant": ["PM-2026-010"]}
+{"id": "para-16", "type": "paraphrase", "q": "we were paged for errors that never happened because the monitoring query was broken", "relevant": ["PM-2026-005"]}
+{"id": "para-17", "type": "paraphrase", "q": "verbose logging left switched on made one service slow", "relevant": ["PM-2026-014"]}
+{"id": "para-18", "type": "paraphrase", "q": "a new agent on the machine ate all the RAM and random containers were killed", "relevant": ["PM-2026-020"]}
+{"id": "para-19", "type": "paraphrase", "q": "the card processor started refusing some of our calls because we sent too many", "relevant": ["PM-2026-009"]}
+{"id": "para-20", "type": "paraphrase", "q": "we rolled back the wrong thing because a release happened to land at the same time", "relevant": ["PM-2025-033"]}
+{"id": "para-21", "type": "paraphrase", "q": "a promo engine assumed every basket had a voucher", "relevant": ["PM-2025-044"]}
+{"id": "para-22", "type": "paraphrase", "q": "retry decorator kept work in progress open while it waited", "relevant": ["PM-2026-007"]}
+{"id": "para-23", "type": "paraphrase", "q": "the storage behind the stock database got throttled by the cloud vendor", "relevant": ["PM-2026-015"]}
+{"id": "para-24", "type": "paraphrase", "q": "a column change froze the orders table while customers were shopping", "relevant": ["PM-2026-001"]}
+{"id": "para-25", "type": "paraphrase", "q": "dedup state kept in process memory forever slowly filled the box", "relevant": ["PM-2026-003"]}
+{"id": "id-01", "type": "identifier", "q": "FEATURE_FAST_CURRENCY_CONVERSION", "relevant": ["runbooks/feature-flags.md", "runbooks/service-payments.md"]}
+{"id": "id-02", "type": "identifier", "q": "FEATURE_RESPONSE_CACHE", "relevant": ["runbooks/feature-flags.md", "runbooks/service-gateway.md"]}
+{"id": "id-03", "type": "identifier", "q": "catalog:v1", "relevant": ["runbooks/cache-hit-rate-low.md", "runbooks/redis-operations.md", "runbooks/service-orders.md"]}
+{"id": "id-04", "type": "identifier", "q": "INVENTORY_URL", "relevant": ["runbooks/service-orders.md", "PM-2026-012"]}
+{"id": "id-05", "type": "identifier", "q": "PAYMENTS_URL typo", "relevant": ["PM-2025-022", "runbooks/service-orders.md"]}
+{"id": "id-06", "type": "identifier", "q": "exit code 137 OOMKilled", "relevant": ["runbooks/crash-looping.md", "runbooks/memory-high.md", "PM-2026-020"]}
+{"id": "id-07", "type": "identifier", "q": "evicted_keys maxmemory", "relevant": ["runbooks/redis-operations.md", "PM-2026-021"]}
+{"id": "id-08", "type": "identifier", "q": "db_pool_wait_seconds", "relevant": ["runbooks/high-latency.md"]}
+{"id": "id-09", "type": "identifier", "q": "SELECT ... FOR UPDATE webhook handler", "relevant": ["PM-2025-031"]}
+{"id": "id-10", "type": "identifier", "q": "0042_stock_partitioning", "relevant": ["PM-2025-018"]}
+{"id": "id-11", "type": "identifier", "q": "process_resident_memory_bytes", "relevant": ["runbooks/memory-high.md"]}
+{"id": "id-12", "type": "identifier", "q": "changes(process_start_time_seconds[5m])", "relevant": ["runbooks/crash-looping.md"]}
+{"id": "id-13", "type": "identifier", "q": "api.payprovider.example", "relevant": ["runbooks/payment-provider-outage.md", "runbooks/service-payments.md"]}
+{"id": "id-14", "type": "identifier", "q": "CATALOG_TTL_S", "relevant": ["runbooks/cache-hit-rate-low.md"]}
+{"id": "id-15", "type": "identifier", "q": "pool_pre_ping", "relevant": ["PM-2025-021"]}
+{"id": "id-16", "type": "identifier", "q": "promtool test rules", "relevant": ["PM-2026-005"]}
+{"id": "id-17", "type": "identifier", "q": "EUR_SEPA", "relevant": ["PM-2026-018"]}
+{"id": "id-18", "type": "identifier", "q": "_seen_keys dict", "relevant": ["PM-2026-003"]}
+{"id": "id-19", "type": "identifier", "q": "discount_pct", "relevant": ["PM-2025-044"]}
+{"id": "id-20", "type": "identifier", "q": "round_minor_units", "relevant": ["PM-2025-019"]}
+{"id": "neg-01", "type": "hard_negative", "q": "pool saturated but the sessions are active and waiting on a lock, not idle in transaction", "relevant": ["PM-2026-001"]}
+{"id": "neg-02", "type": "hard_negative", "q": "payment provider returning fast 429s, latency normal, error fraction tracks traffic", "relevant": ["PM-2026-009"]}
+{"id": "neg-03", "type": "hard_negative", "q": "connection errors between every pair of services at once, intermittent, resolver CPU at 100%", "relevant": ["PM-2025-016"]}
+{"id": "neg-04", "type": "hard_negative", "q": "containers across several services OOM killed while each had flat memory", "relevant": ["PM-2026-020"]}
+{"id": "neg-05", "type": "hard_negative", "q": "pool exhaustion that tracks request rate and drains when traffic falls", "relevant": ["PM-2025-029", "runbooks/db-pool-saturated.md"]}
+{"id": "neg-06", "type": "hard_negative", "q": "error rate alert firing with no customer impact and no error logs", "relevant": ["PM-2026-005"]}
+{"id": "neg-07", "type": "hard_negative", "q": "inventory latency with no deploy and no error signature, only slow request warnings", "relevant": ["PM-2025-036", "PM-2026-015"]}
+{"id": "neg-08", "type": "hard_negative", "q": "orders slow but all of its dependencies are fast; CPU in orders up 3x after deploy", "relevant": ["PM-2026-014"]}
+{"id": "neg-09", "type": "hard_negative", "q": "port mismatch: host resolves but connection refused", "relevant": ["PM-2025-040", "runbooks/upstream-connection-errors.md"]}
+{"id": "neg-10", "type": "hard_negative", "q": "transactions held open by slow network calls, not leaked, under a webhook retry storm", "relevant": ["PM-2025-031"]}
+{"id": "neg-11", "type": "hard_negative", "q": "cache hit rate low because redis restarted for a patch, not eviction", "relevant": ["PM-2025-025"]}
+{"id": "neg-12", "type": "hard_negative", "q": "cache entries evicted continuously after a maxmemory units mistake", "relevant": ["PM-2026-021"]}
+{"id": "neg-13", "type": "hard_negative", "q": "memory leak that grew slowly for hours because the service had no memory limit", "relevant": ["PM-2026-003"]}
+{"id": "neg-14", "type": "hard_negative", "q": "memory grew with unique URLs because metric labels used the raw path", "relevant": ["PM-2025-027"]}
+{"id": "neg-15", "type": "hard_negative", "q": "a bug affecting only one currency kept error rate below the alert threshold", "relevant": ["PM-2025-019"]}
+{"id": "pub-01", "type": "public", "q": "minimum healthy hosts setting removed for a DNS resolver fleet", "relevant": ["Seoul region incorrectly removed the setting"]}
+{"id": "pub-02", "type": "public", "q": "a deploy changed the type of a database field so old and new rows disagreed", "relevant": ["CircleCI: A deploy changed the type of a field"]}
+{"id": "pub-03", "type": "public", "q": "bad router rule crashed every edge router of a CDN", "relevant": ["Cloudflare: A bad config (router rule)"]}
+{"id": "pub-04", "type": "public", "q": "backbone router configuration change took down Facebook and Instagram", "relevant": ["Facebook: Configuration changes to Facebook's backbone routers", "Facebook: A bad config took down both Facebook and Instagram"]}
+{"id": "pub-05", "type": "public", "q": "autogenerated config removed IP blocks from BGP announcements", "relevant": ["Google: A bad config (autogenerated) removed all Google Compute Engine IP blocks"]}
+{"id": "pub-06", "type": "public", "q": "engineers accidentally deleted the production database", "relevant": ["Keepthescore: Engineers deleted the production database"]}
+{"id": "pub-07", "type": "public", "q": "new config variables were not picked up because of an incorrect deployment process", "relevant": ["Heroku: An incorrect deployment process caused new config variables"]}
+{"id": "pub-08", "type": "public", "q": "multicast traffic without configured switches caused a global outage", "relevant": ["Etsy: Sending multicast traffic"]}
+{"id": "pub-09", "type": "public", "q": "RDS hardware failure exposed a wrong MySQL configuration and data loss", "relevant": ["Razorpay: A RDS hardware failure"]}
+{"id": "pub-10", "type": "public", "q": "a misconfigured quota service failure cascaded into gmail being down", "relevant": ["Google: A bad config caused a quota service to fail"]}
+{"id": "pub-11", "type": "public", "q": "service discovery config in one client brought down discovery globally", "relevant": ["Datadog: A bad service discovery config"]}
+{"id": "pub-12", "type": "public", "q": "a deployment tool referenced a staging build in production", "relevant": ["Cloudflare: A deployment tool bug caused the production environment to reference a staging build"]}
+{"id": "pub-13", "type": "public", "q": "a load balancer configuration rollout bug raised error rates for 22 minutes", "relevant": ["Google: A bug in configuration roll-out to a load balancer"]}
+{"id": "pub-14", "type": "public", "q": "credential rotation deployed new storage credentials to the wrong environment", "relevant": ["Cloudflare: During credential rotation, the R2 engineering team"]}
+{"id": "pub-15", "type": "public", "q": "crates.io downloads broken after an infrastructure deployment", "relevant": ["rust-lang: On 2023-07-20", "rust-lang: On Wednesday, 2023-01-25"]}
