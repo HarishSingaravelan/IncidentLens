@@ -1,29 +1,35 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { apiGet, type Readiness } from '../lib/api'
+type Readiness = { status: 'ready' | 'not_ready'; checks: Record<string, boolean> }
 
-/** Polls /api/readyz and shows whether the backend and its dependencies are reachable. */
+/** Polls /api/readyz (public, 503 when degraded) and shows dependency health. */
 export function SystemStatus() {
   const { data, isError } = useQuery({
     queryKey: ['readyz'],
-    queryFn: () => apiGet<Readiness>('/readyz'),
+    queryFn: async () => (await (await fetch('/api/readyz')).json()) as Readiness,
     refetchInterval: 10_000,
   })
-
   const ready = data?.status === 'ready' && !isError
-  const label = isError ? 'API unreachable' : ready ? 'All systems ready' : 'Degraded'
-  const failing = data ? Object.entries(data.checks).filter(([, ok]) => !ok) : []
-
+  const failing = data
+    ? Object.entries(data.checks)
+        .filter(([, ok]) => !ok)
+        .map(([k]) => k)
+    : []
+  const label = isError
+    ? 'API unreachable'
+    : ready
+      ? 'All systems ready'
+      : `${failing.join(', ')} down`
   return (
-    <div className="flex items-center gap-2 text-sm" title={failing.map(([k]) => k).join(', ')}>
+    <span className="hidden items-center gap-2 text-xs text-slate-600 sm:flex dark:text-neutral-300">
       <span
-        className={`h-2.5 w-2.5 rounded-full ${ready ? 'bg-emerald-500' : 'bg-rose-500'}`}
         aria-hidden
-      />
-      <span className="text-slate-600">{label}</span>
-      {failing.length > 0 && (
-        <span className="text-rose-600">({failing.map(([k]) => k).join(', ')} down)</span>
-      )}
-    </div>
+        className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-bold text-white"
+        style={{ background: ready ? 'var(--status-good)' : 'var(--status-critical)' }}
+      >
+        {ready ? '✓' : '!'}
+      </span>
+      {label}
+    </span>
   )
 }

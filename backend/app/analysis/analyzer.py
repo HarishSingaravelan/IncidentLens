@@ -128,6 +128,7 @@ async def analyze_incident(
         started_at = incident.started_at
 
     at = at or datetime.now(UTC)
+    await events.reset(incident_id)
     await events.publish(incident_id, "collecting", "Collecting logs, metrics, deploys")
     ctx = await gather_context(incident_id, alerts, services, started_at, at, client)
     await events.publish(

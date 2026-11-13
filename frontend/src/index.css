@@ -1,1 +1,47 @@
 @import 'tailwindcss';
+
+/* Chart + entity colour tokens. Light/dark steps are separate, validated sets
+   (dataviz validator: categorical light & dark both pass; light aqua/yellow are
+   <3:1 on the surface, so charts always carry direct labels + a table view). */
+:root {
+  color-scheme: light dark;
+  --surface-chart: #fcfcfb;
+  --ink-1: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --svc-gateway: #2a78d6;
+  --svc-orders: #eb6834;
+  --svc-payments: #1baf7a;
+  --svc-inventory: #eda100;
+  --svc-other: #898781;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-chart: #1a1a19;
+    --ink-1: #f0efec;
+    --ink-2: #c3c2b7;
+    --ink-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --svc-gateway: #3987e5;
+    --svc-orders: #d95926;
+    --svc-payments: #199e70;
+    --svc-inventory: #c98500;
+  }
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-neutral-100;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}

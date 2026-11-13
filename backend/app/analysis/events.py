@@ -28,6 +28,11 @@ async def publish(incident_id: str, stage: str, message: str, **data: Any) -> No
         await p.execute()
 
 
+async def reset(incident_id: str) -> None:
+    """A new analysis run starts a fresh history (a re-analysis must not replay the old 'done')."""
+    await redis.delete(f"{channel(incident_id)}:history")
+
+
 async def history(incident_id: str) -> list[dict[str, Any]]:
     raw: list[str] = await redis.lrange(f"{channel(incident_id)}:history", 0, -1)  # type: ignore[misc]
     return [json.loads(e) for e in raw]

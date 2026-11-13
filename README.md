@@ -2,7 +2,7 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 5 (incident analysis) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phase 6 (web UI) complete.** See [plan.md](plan.md) for the full roadmap.
 
 ## Why
 
@@ -30,9 +30,11 @@ cp .env.example .env        # add GEMINI_API_KEY if you have one
 docker compose up -d --build
 ```
 
+Sign in with a demo user from `BOOTSTRAP_USERS` in `.env` (for example `oncall` / `change-me-oncall`, a responder). Set `AUTH_ENABLED=false` to skip login locally.
+
 | URL | What |
 |---|---|
-| http://localhost | Web UI |
+| http://localhost | Web UI: incidents, timeline, hypotheses, Q&A, knowledge playground |
 | http://localhost/api/docs | API docs (OpenAPI) |
 | http://localhost/api/readyz | Readiness (Postgres + Redis) |
 | http://localhost:8080 | Traefik dashboard |

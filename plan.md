@@ -287,12 +287,19 @@ Notes for Phase 7: replay captures must keep the fault active ≥ 3 min (metrics
 **Acceptance:** run a chaos scenario → incident appears with ≥1 hypothesis citing the correct deploy/log/runbook; LLM disabled → evidence-only incident still renders.
 
 ### Phase 6 — Frontend (Day 19–22)
-- [ ] **Incidents list**: live (SSE/polling), severity, service, status, time-to-analysis.
-- [ ] **Incident detail**: timeline (alerts, deploys, log spikes on one time axis), ranked hypotheses with confidence bars, expandable evidence (log lines, diff, runbook excerpt), next steps, 👍/👎 + "mark as actual root cause".
-- [ ] **Ask panel**: chat scoped to the incident, streaming, inline citations.
-- [ ] **Knowledge base**: upload runbook/postmortem, ingestion status, search playground (toggle dense/sparse/hybrid/rerank and see ranks change — great for demos).
-- [ ] **Evals page**: table/chart of `eval_runs` over commits.
-- [ ] Auth: simple JWT login (seeded users) + role (viewer/responder/admin).
+- [x] **Incidents list**: live (5 s polling), status as icon + label + colour (never colour alone), services with fixed per-service colours, top hypothesis + confidence, confirmed root cause, duration, analysis latency.
+- [x] **Incident detail**:
+  - live progress over **SSE via fetch + stream reader** (EventSource can't send an Authorization header; tokens never go in URLs);
+  - **timeline chart** (plain SVG, no chart lib): 5xx/s per service from a Prometheus range query, deploy ◆ and alert ▲ markers, incident start, crosshair tooltip listing every service, keyboard navigation, direct labels + legend, **table view**;
+  - ranked hypotheses with confidence, reasoning, next steps; **clicking a citation scrolls to and highlights that evidence**; 👍/👎 feedback (confirms root cause / evicts cache);
+  - evidence panel tabbed by kind; "how this was analysed" (model, tokens, stage timings, citation validity, fallback chain, cache hit, retrieval query).
+- [x] **Ask panel**: cited answers with clickable evidence ids.
+- [x] **Knowledge base**: search playground (vector / BM25 / hybrid, rerank, per-doc cap) showing **each hit's rank at every stage** and stage timings; documents table by type; admin upload + reindex with live job status.
+- [x] **Evals page**: eval runs table (filled in Phase 7) with empty state.
+- [x] **Auth**: JWT (HS256, pinned alg), roles viewer < responder < admin enforced per endpoint, scrypt password hashes, login rate limit, uniform failure messages, bootstrap users from env; machine API key for webhook/deploys; `AUTH_ENABLED=false` for local dev/tests.
+- [x] Dark mode follows the OS; chart colours are a validated set per mode (dataviz validator: CVD/normal-vision separation pass in both modes; light aqua/yellow < 3:1 contrast, so direct labels + table view are always present).
+
+**Status: done.** Verified in a real browser (Playwright + Chrome, light and dark): screenshots reviewed, no console errors beyond the expected pre-login 401. Visual review found and fixed: direct labels clipped/overlapping when several series end at 0, 12 h vs 24 h time mismatch between axis and tooltip, last x tick colliding with labels, UTC vs local times in evidence text. Live Q&A answered in 1.7 s with a cited runbook.
 
 **Acceptance:** full demo loop works in the browser: chaos → incident appears → hypotheses stream in → feedback recorded.
 

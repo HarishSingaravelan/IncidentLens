@@ -80,7 +80,7 @@ def alert_evidence(alerts: list[Alert]) -> list[Evidence]:
             Evidence(
                 f"A{i}",
                 "alert",
-                f"{a.alertname} on {a.service} ({a.severity}) since {a.starts_at:%H:%M:%S}"
+                f"{a.alertname} on {a.service} ({a.severity}) since {a.starts_at:%H:%M:%S} UTC"
                 f"{' ' + str(extra) if extra else ''}: {summary}",
                 {
                     "alertname": a.alertname,
