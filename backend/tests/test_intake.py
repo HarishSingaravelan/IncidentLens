@@ -87,3 +87,33 @@ async def test_incident_resolves_when_all_alerts_resolve(db: None, client: Async
     assert (await incidents())[0].resolved_at is not None
     async with SessionLocal() as s:
         assert {a.status for a in (await s.scalars(select(Alert))).all()} == {"resolved"}
+
+
+async def test_later_failure_in_a_dependency_is_a_new_incident(
+    db: None, client: AsyncClient
+) -> None:
+    """Regression (found live, S2 then S8): orders bad deploy, recovery noise keeps the incident
+    open, then the payment provider fails 3.5 min later. That's a new failure, not orders'."""
+    await post(
+        client,
+        am_alert("UpstreamConnectionErrors", "orders", T0),
+        am_alert("HighErrorRate", "gateway", T0),
+    )
+    await post(
+        client, am_alert("HighLatencyP95", "inventory", T0 + timedelta(seconds=90))
+    )  # dependency, close in time: joins
+    t8 = T0 + timedelta(minutes=3, seconds=30)
+    await post(
+        client, am_alert("UpstreamTimeouts", "payments", t8)
+    )  # dependency, much later: new incident
+    await post(
+        client,
+        am_alert("HighErrorRate", "orders", t8 + timedelta(seconds=5), fp="o2"),
+        am_alert("HighLatencyP95", "gateway", t8 + timedelta(seconds=5), fp="g2"),
+    )  # callers: follow the newest
+    incs = await incidents()
+    assert [sorted(i.services) for i in incs] == [
+        ["gateway", "inventory", "orders"],
+        ["gateway", "orders", "payments"],
+    ]
+    assert [i.alert_count for i in incs] == [3, 3]

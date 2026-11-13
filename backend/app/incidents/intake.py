@@ -3,8 +3,9 @@
 One outage fires many alerts (payments pool, orders errors, gateway latency). They are
 grouped into ONE incident when:
   - the incident is still open and saw an alert within INCIDENT_WINDOW, and
-  - the new alert's service is connected to one of the incident's services in the
-    dependency graph (same service, or one transitively depends on the other).
+  - the new alert is causally related in the dependency graph (see `belongs_to`): same
+    service, a caller showing symptoms, or a dependency that failed at about the same time.
+Unrelated services (siblings like inventory/payments) never merge.
 
 Grouping runs under a Postgres transaction-level advisory lock: two api replicas receiving
 related alerts at the same instant can't both create an incident.
@@ -107,10 +108,31 @@ async def _find_incident(
             .order_by(Incident.last_alert_at.desc())
         )
     ).all()
+    cascade = timedelta(seconds=get_settings().incident_cascade_window_s)
     for inc in open_incidents:
-        if alert.service is None or any(topo.connected(alert.service, s) for s in inc.services):
+        if belongs_to(alert.service, alert.starts_at, inc, topo, cascade):
             return inc
     return None
+
+
+def belongs_to(
+    service: str | None, starts_at: datetime, inc: Incident, topo: Topology, cascade: timedelta
+) -> bool:
+    """Causal-direction-aware correlation.
+
+    - same service as the incident            -> same incident
+    - a CALLER of an incident service          -> symptom spreading upward: same incident
+    - a DEPENDENCY of an incident service      -> only if it fired close to the incident start.
+      When a dependency is the root cause its alerts fire first or together; a deeper
+      service starting to fail minutes later is a new failure, not this one.
+    """
+    if service is None or service in inc.services:
+        return True
+    if any(topo.depends_on(service, s) for s in inc.services):
+        return True
+    if any(topo.depends_on(s, service) for s in inc.services):
+        return starts_at - inc.started_at <= cascade
+    return False
 
 
 def _attach(incident: Incident, alert: Alert) -> None:

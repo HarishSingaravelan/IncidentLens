@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     loki_url: str = "http://loki:3100"
     prometheus_url: str = "http://prometheus:9090"
     incident_window_min: int = 15  # related alerts within this window join one incident
+    # a DEPENDENCY alerting later than this after the incident start is a new failure
+    incident_cascade_window_s: int = 120
     analysis_defer_s: int = 20  # wait for sibling alerts before analysing (like group_wait)
     analysis_rerank: bool = True
     semantic_cache_enabled: bool = True  # disable for eval replays
