@@ -255,6 +255,9 @@ async def call_upstream(
             headers={"x-request-id": request_id_var.get()},
             **kwargs,
         )
+    except httpx.ConnectTimeout as e:
+        UPSTREAM_ERRORS.labels(SERVICE, upstream, "connect").inc()
+        raise UpstreamError(502, f"cannot connect to upstream {upstream} at {url}: connect timeout") from e
     except httpx.TimeoutException:
         UPSTREAM_ERRORS.labels(SERVICE, upstream, "timeout").inc()
         raise UpstreamError(

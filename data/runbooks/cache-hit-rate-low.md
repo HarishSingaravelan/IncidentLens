@@ -12,7 +12,7 @@ Fires when the orders catalogue cache hit rate falls below 50% for 30 seconds. N
 
 ## Why it matters
 
-orders caches the product catalogue (key `catalog:v1`) in `shop-redis` because the inventory `/items` query is expensive (300–500 ms, unindexed scan) and inventory has only 5 DB connections. On a miss, every `/products` request goes to inventory. At normal traffic (about 10 product page views per second) inventory cannot keep up:
+orders caches the product catalogue (key `catalog:v1`) in `shop-redis` because the inventory `/items` query is expensive (400–700 ms, unindexed scan) and inventory has only 5 DB connections. On a miss, every `/products` request goes to inventory. At normal traffic (about 10 product page views per second) inventory cannot keep up:
 
 - inventory DB pool saturates ([db-pool-saturated](db-pool-saturated.md))
 - inventory latency climbs, so orders → inventory calls time out (3 s)

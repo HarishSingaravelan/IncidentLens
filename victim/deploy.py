@@ -41,9 +41,9 @@ BENIGN = [
 VARIANTS: dict[str, dict[str, tuple[dict[str, str], str, str]]] = {
     "bad-config": {
         "orders": (
-            {"INVENTORY_URL": "http://inventory-svc:8000"},
-            "Migrate service discovery to new naming scheme",
-            "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory-svc:8000; "
+            {"INVENTORY_URL": "http://inventory:8080"},
+            "Align upstream ports with new platform defaults",
+            "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; "
             "PAYMENTS_URL unchanged",
         ),
     },

@@ -19,6 +19,7 @@ services:
       - path: victim/.deploy/gateway.env # written by victim/deploy.py
         required: false
     mem_limit: 256m # a memory leak ends in a real OOM kill + restart
+    memswap_limit: 256m # no swap: otherwise Docker Desktop swaps instead of OOM-killing
     ports: ["8101:8000"]
     depends_on: [orders]
 

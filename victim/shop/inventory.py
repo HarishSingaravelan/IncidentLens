@@ -22,7 +22,7 @@ class Reservation(BaseModel):
 @app.get("/items")
 async def list_items() -> list[dict[str, object]]:
     # unindexed scan over the items table: expensive, which is why orders caches it
-    await pool.query("SELECT * FROM items JOIN stock USING (sku) ORDER BY sku", ms=(300, 500))
+    await pool.query("SELECT * FROM items JOIN stock USING (sku) ORDER BY sku", ms=(400, 700))
     return [{"sku": s, "price": PRICES[s], "stock": STOCK[s]} for s in STOCK]
 
 

@@ -13,13 +13,13 @@ Owns the product catalogue and stock levels. Leaf service: it calls nothing else
 
 | Route | Cost | Notes |
 |---|---|---|
-| `GET /items` | **300–500 ms** (unindexed scan) | only called by orders on a catalogue cache miss |
+| `GET /items` | **400–700 ms** (unindexed scan) | only called by orders on a catalogue cache miss |
 | `POST /reserve` | 5–20 ms | called on every checkout |
 
 ## Capacity
 
 - Postgres pool: **5 connections**, 2 s acquire timeout.
-- `/items` can sustain only about 10–15 requests/s before the pool saturates. It relies on the orders cache absorbing product page traffic.
+- `/items` can sustain only about 8–9 requests/s (5 connections ÷ ~0.55 s) before the pool saturates. It relies on the orders cache absorbing product page traffic.
 
 ## Failure modes seen before
 

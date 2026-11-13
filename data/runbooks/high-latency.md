@@ -28,7 +28,7 @@ Slow product pages and checkouts. Sustained latency usually turns into errors on
 
 ## Known patterns
 
-- **inventory `/items` is expensive** (300–500 ms full scan). It is only safe because orders caches the catalogue for 30 s. If the cache fails, inventory latency climbs within a minute.
+- **inventory `/items` is expensive** (400–700 ms full scan). It is only safe because orders caches the catalogue for 30 s. If the cache fails, inventory latency climbs within a minute.
 - **payments latency** comes almost entirely from the external payment provider (normally 50–150 ms). A p95 near 2 s means provider calls are hitting the 2 s timeout.
 - Latency across *every* service at once, with no dependency explaining it, suggests host-level resource starvation (CPU, Docker host memory).
 
