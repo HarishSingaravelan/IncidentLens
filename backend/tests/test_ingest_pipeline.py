@@ -106,3 +106,15 @@ async def test_dense_search_ranks_relevant_chunk_first(
         assert hits[0].title == "DBPoolSaturated"
         only_orders = await dense.dense_search(s, "connection", k=10, service="orders")
     assert {h.title for h in only_orders} == {"CacheHitRateLow"}
+
+
+async def test_reindex_prunes_deleted_files(
+    db: None, kb: Path, fake_embedder: FakeEmbedder
+) -> None:
+    await pipeline.ingest_paths([kb / "runbooks"], kb)
+    (kb / "runbooks" / "cache.md").unlink()
+    r = await pipeline.ingest_paths([kb / "runbooks"], kb)
+    assert r.pruned == 1
+    async with SessionLocal() as s:
+        hits = await dense.dense_search(s, "redis evicted catalogue cache", k=10)
+    assert all(h.uri != "runbooks/cache.md" for h in hits)

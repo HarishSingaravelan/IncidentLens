@@ -2,7 +2,7 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 2 (demo shop + monitoring) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phase 3 (knowledge base + ingestion) complete.** See [plan.md](plan.md) for the full roadmap.
 
 ## Why
 
@@ -79,6 +79,22 @@ Faults look like real failures. Logs never mention fault injection, so the copil
 | http://localhost:9093 | Alertmanager |
 | http://localhost:3100 | Loki API |
 | http://localhost:8101-8104 | gateway / orders / payments / inventory |
+
+## Knowledge base
+
+| Source | Docs | Notes |
+|---|---|---|
+| `data/runbooks/` | 18 | one per alert, per service, plus procedures |
+| `data/postmortems/internal/` | 30 | past shop incidents: 19 real failure modes, 11 distractors |
+| `data/postmortems/public/` | 239 | real outages from [danluu/post-mortems](https://github.com/danluu/post-mortems), downloaded at setup (`make kb-public`) |
+
+```bash
+make seed                                  # ingest everything (idempotent: unchanged files are skipped)
+curl "localhost/api/search?q=QueuePool+limit+reached&k=5"
+curl -F file=@my-runbook.md "localhost/api/documents?kind=runbook"   # upload, ingested by the worker
+```
+
+The pipeline is parse → chunk → embed → upsert, keyed on a content hash. Changed files get a new version and deleted files are pruned. Chunking strategy and embedding model are config switches (`CHUNKER`, `EMBEDDING_MODEL`, `EMBEDDING_PROVIDER`), so Phase 8 can compare them. Embeddings come from **FastEmbed** (ONNX on CPU, no PyTorch in the image) or Ollama.
 
 ## Development
 

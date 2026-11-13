@@ -53,3 +53,9 @@ async def test_webhook_is_idempotent_and_tracks_resolution(db: None, client: Asy
 async def test_webhook_rejects_malformed_payload(client: AsyncClient) -> None:
     r = await client.post("/api/webhooks/alertmanager", json={"alerts": [{"labels": {}}]})
     assert r.status_code == 422
+
+
+async def test_upload_rejects_path_traversal(client: AsyncClient) -> None:
+    for bad in ("../../evil.md", "..md", "notes.txt", "a/b.md"):
+        r = await client.post("/api/documents", files={"file": (bad, b"# x\n", "text/markdown")})
+        assert r.status_code == 422, bad

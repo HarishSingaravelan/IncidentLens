@@ -1,8 +1,10 @@
 # IncidentLens developer commands.
 # Windows: use the MSYS2 make (C:\msys64\usr\bin\make.exe) or run the commands by hand.
 
-COMPOSE := docker compose
-VICTIM  := docker compose -f docker-compose.yml -f docker-compose.victim.yml
+# `docker compose` (plugin) when it works; otherwise the standalone docker-compose binary.
+# MSYS2 make on Windows drops the env vars Docker uses to locate its CLI plugins.
+COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
+VICTIM  := $(COMPOSE) -f docker-compose.yml -f docker-compose.victim.yml
 BACKEND := backend
 # virtualenv layout differs on Windows (Scripts/) vs Linux/macOS (bin/)
 ifneq ($(or $(filter Windows_NT,$(OS)),$(wildcard $(BACKEND)/.venv/Scripts)),)
@@ -12,7 +14,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -66,6 +68,10 @@ deploy: ## fake deploy (make deploy SVC=orders V=bad-config)
 # ---------- knowledge base ----------
 kb-public: ## download public postmortems into data/postmortems/public
 	python scripts/import_public_postmortems.py
+
+seed: ## ingest the knowledge base (downloads public postmortems first if missing)
+	@ls data/postmortems/public/PUB-*.md >/dev/null 2>&1 || python scripts/import_public_postmortems.py
+	$(COMPOSE) exec -T worker python -m app.ingest.cli
 
 # ---------- database ----------
 migrate: ## apply migrations

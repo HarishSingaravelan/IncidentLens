@@ -89,8 +89,9 @@ async def upload_document(file: UploadFile, kind: str = "runbook") -> JobOut:
     """Save a markdown file into the knowledge base and enqueue its ingestion."""
     if kind not in UPLOAD_KINDS:
         raise HTTPException(422, f"kind must be one of {sorted(UPLOAD_KINDS)}")
-    name = Path(file.filename or "").name
-    if not re.fullmatch(r"[\w.-]+\.md", name):
+    name = file.filename or ""
+    # reject (don't silently rewrite) anything that isn't a plain file name
+    if not re.fullmatch(r"[\w-][\w.-]*\.md", name) or ".." in name:
         raise HTTPException(422, "upload a markdown file named like my-runbook.md")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:

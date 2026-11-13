@@ -34,6 +34,7 @@ class IngestReport:
     created: int = 0
     updated: int = 0
     unchanged: int = 0
+    pruned: int = 0
     failed: int = 0
     chunks: int = 0
     seconds: float = 0.0
@@ -101,13 +102,36 @@ def _doc_meta(doc: ParsedDoc) -> dict[str, object]:
     return {k: doc.meta[k] for k in keep if k in doc.meta}
 
 
+async def prune_deleted(scanned_dirs: list[Path], present: set[str], root: Path) -> int:
+    """Files deleted from a scanned folder must stop being searchable: drop their chunks.
+    Document rows are kept as history."""
+    if not scanned_dirs:
+        return 0
+    async with SessionLocal() as session, session.begin():
+        stale: set[str] = set()
+        for d in scanned_dirs:
+            prefix = d.relative_to(root).as_posix().rstrip("/") + "/"
+            uris = await session.scalars(
+                select(Document.uri)
+                .where(Document.uri.startswith(prefix, autoescape=True))
+                .where(Document.id.in_(select(Chunk.document_id)))
+            )
+            stale.update(u for u in uris if u not in present)
+        if stale:
+            doc_ids = select(Document.id).where(Document.uri.in_(stale))
+            await session.execute(delete(Chunk).where(Chunk.document_id.in_(doc_ids)))
+            log.info("ingest_pruned", uris=sorted(stale))
+    return len(stale)
+
+
 async def ingest_paths(paths: list[Path], root: Path | None = None) -> IngestReport:
     root = root or Path(get_settings().data_dir)
     embedder = get_embedder()
     report = IngestReport()
     start = time.perf_counter()
 
-    for f in discover(paths):
+    files = discover(paths)
+    for f in files:
         try:
             doc = parse_markdown(f, root)
             async with SessionLocal() as session, session.begin():
@@ -120,6 +144,10 @@ async def ingest_paths(paths: list[Path], root: Path | None = None) -> IngestRep
             continue
         DOCS_INGESTED.labels(result).inc()
         setattr(report, result, getattr(report, result) + 1)
+
+    report.pruned = await prune_deleted(
+        [p for p in paths if p.is_dir()], {f.relative_to(root).as_posix() for f in files}, root
+    )
 
     async with SessionLocal() as session:
         report.chunks = await session.scalar(select(func.count()).select_from(Chunk)) or 0

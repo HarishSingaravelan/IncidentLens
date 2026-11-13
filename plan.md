@@ -221,15 +221,17 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
 **Acceptance:** triggering a chaos scenario causes an alert to reach the API webhook within ~1 min, and logs are queryable in Loki.
 
 ### Phase 3 — Knowledge base & ingestion (Day 6–9)
-- [ ] Write **runbooks** (markdown) for every alert rule × service — ~20 docs.
-- [ ] Write **~30 internal postmortems** for the victim system (use a template: summary, impact, timeline, root cause, trigger, resolution, action items). Vary wording so retrieval is non-trivial.
-- [ ] Import & normalise **~100 public postmortems** (Dan Luu's `post-mortems` list, Google SRE book examples) into the same template — gives volume and distractors.
-- [ ] Parsers: markdown (heading-aware), plain text, JSON log samples, deploy records.
-- [ ] Chunkers (pluggable, chosen by config): `fixed_token`, `recursive`, `heading_aware` (keeps section title as prefix), `postmortem_sections` (one chunk per template section).
-- [ ] Embedder interface (local sentence-transformers / API), batched, with retry.
-- [ ] Ingestion pipeline as arq task: hash → skip unchanged → parse → chunk → embed → upsert (idempotent). Re-ingest on content change bumps `version`.
-- [ ] `POST /documents` (upload) and `POST /ingest/reindex`; ingest progress via job status endpoint.
-- [ ] Prometheus metrics: docs ingested, chunks/sec, embed latency.
+- [x] **18 runbooks**: one per alert rule, one per service, plus procedures (rollback, feature flags, payment provider outage, redis ops, restarts).
+- [x] **30 internal postmortems** (template: summary, impact, timeline, root cause, lessons, action items): 19 covering the shop's failure modes with *different* specific causes and wording, 11 distractors (TLS expiry, DNS, failover, clock skew, migration locks, false alerts…). PM-2025-033 is the "blamed the coincident deploy" counterpart to S8.
+- [x] **239 public postmortems** from danluu/post-mortems via `scripts/import_public_postmortems.py`. The source has no license, so they are downloaded at setup (`make kb-public`) and gitignored rather than redistributed.
+- [x] Parser: markdown + YAML frontmatter, heading-structured sections (code-fence aware), type inferred from folder, content hash.
+- [x] Chunkers (config `CHUNKER`): `fixed_token`, `recursive`, `heading_aware` (title + services + heading breadcrumb prefix, merges tiny sibling sections), `postmortem_sections` (each section carries the incident summary).
+- [x] Embedders: **FastEmbed** (ONNX, CPU, no PyTorch → small images; BGE query instruction added on the query side) and Ollama (`nomic-embed-text`), one interface. Model cached in a shared `models` volume.
+- [x] Pipeline: hash → skip unchanged → parse → chunk → embed → upsert; changed files get a new version and old chunks are removed; a full reindex **prunes** files deleted from disk; one bad file doesn't stop the batch.
+- [x] API: `GET /documents`, `POST /documents` (upload, strict filename validation), `POST /ingest/reindex`, `GET /ingest/jobs/{id}`, `GET /search` (dense baseline). Ingestion runs as an arq job on the worker.
+- [x] Metrics: `ingest_documents_total{result}`, `ingest_chunks_total`, `embedding_batch_seconds` (worker on :9100, api on `/api/metrics`).
+
+**Status: done.** `make seed`: 287 docs → 349 chunks in 9.2 s on CPU; re-run 1.7 s (all unchanged). Dense search puts the right runbook/postmortem in the top 3 for all six scenario-shaped queries. Observed weaknesses to fix in Phase 4: (1) several chunks of the same doc crowd the top-k (needs per-doc dedup / MMR), (2) exact identifiers like `QueuePool` don't dominate ranking (needs BM25).
 
 **Acceptance:** `make seed` ingests all docs; re-running it is a no-op (idempotency); a search query returns sensible chunks.
 
@@ -241,6 +243,7 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
 - [ ] Time-aware scoring for deploys/log evidence: `score * exp(-Δt / τ)` where Δt is relative to `alert.starts_at`.
 - [ ] Query construction from an alert: alertname + service + annotations + **top error log signatures** (log lines clustered/deduped via a simple template-mining step, e.g. Drain3).
 - [ ] Every retriever implements one interface: `retrieve(query, filters, k) -> list[ScoredChunk]` → experiments swap via config.
+- [ ] Result diversity: cap chunks per document (or MMR) so one runbook can't fill the whole top-k.
 - [ ] Unit tests for RRF, time decay, filters.
 
 **Acceptance:** `/api/search?q=...&mode=hybrid&rerank=true` works; each mode is selectable via config.

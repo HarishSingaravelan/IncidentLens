@@ -8,6 +8,11 @@ x-backend-env: &backend-env
   environment:
     POSTGRES_HOST: postgres
     REDIS_URL: redis://redis:6379/0
+    DATA_DIR: /data
+    MODEL_CACHE_DIR: /models
+  volumes:
+    - ./data:/data # knowledge base (runbooks, postmortems, uploads)
+    - models:/models # embedding model files, downloaded once and shared
 
 services:
   traefik:
@@ -119,3 +124,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  models:

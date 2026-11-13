@@ -13,7 +13,8 @@ RUN mkdir app && touch app/__init__.py && pip install . && pip uninstall -y inci
 # ---------- runtime stage: slim, non-root ----------
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/opt/venv/bin:$PATH"
-RUN useradd --create-home --uid 10001 app
+RUN useradd --create-home --uid 10001 app \
+    && mkdir -p /models /data && chown app:app /models /data
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY --chown=app:app alembic.ini ./
