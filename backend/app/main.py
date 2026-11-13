@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI
 
-from app.api import health
+from app.api import deploys, health, webhooks
 from app.config import get_settings
 from app.db import engine
 from app.logging import configure_logging
@@ -33,7 +33,8 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    app.include_router(health.router, prefix="/api")
+    for router in (health.router, webhooks.router, deploys.router):
+        app.include_router(router, prefix="/api")
     return app
 
 
