@@ -1,0 +1,345 @@
+# IncidentLens — On-Call Incident Copilot
+
+> When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, and returns a **ranked list of likely root causes with evidence** — in seconds, not the 30+ minutes an engineer spends digging at 3am.
+
+This file is the master plan. Work through phases in order. Each phase ends with **acceptance criteria** — don't move on until they pass. Tick boxes as you go and commit after every completed task.
+
+---
+
+## 0. Goals & non-goals
+
+**Goals**
+- Reduce time-to-root-cause for alerts on a realistic microservice system.
+- RAG pipeline that is **measured**, not guessed: every design choice backed by an eval number.
+- Production-grade: containerised, horizontally scalable, observable, load-tested, CI-gated.
+- Demo-able live: break a service → watch the copilot find the cause.
+
+**Non-goals (v1)**
+- Auto-remediation (copilot suggests; humans act).
+- Real PagerDuty/Slack integration (we emulate their webhook/payload formats so swapping in the real thing is trivial).
+
+**Headline metrics we will report in the README**
+| Metric | Target |
+|---|---|
+| Root cause in top-3 (replayed incidents) | ≥ 0.80 |
+| Retrieval Recall@5 (golden set) | ≥ 0.90 |
+| Faithfulness (claims supported by evidence) | ≥ 0.90 |
+| Time-to-first-suggestion (p95, streamed) | < 3 s |
+| Full analysis latency (p95) at 2,000 simulated users | < 12 s |
+| Alert storm: 500 alerts/min handled with no dropped alerts | yes |
+
+---
+
+## 1. Architecture
+
+```
+ ┌────────────────────────── "Victim" system (demo e-commerce) ───────────────────────────┐
+ │  shop-gateway → orders → payments → inventory   (+ Postgres, Redis)                    │
+ │  /chaos endpoints inject faults: latency, 5xx, DB pool exhaustion, memory leak, bad cfg │
+ │  Prometheus metrics ─→ Prometheus ─→ Alertmanager ──webhook──┐                          │
+ │  JSON logs ─→ Promtail ─→ Loki                               │                          │
+ │  deploy.sh → records deploy events (service, sha, diff, time) ──┐                       │
+ └─────────────────────────────────────────────────────────────────┼────────┼──────────────┘
+                                                                    │        │
+                         ┌──────────────────────────────────────────▼────────▼──────────┐
+ React UI ──► Traefik ──►│  api (FastAPI, N replicas, stateless)                        │
+  (SSE)                  │   /webhooks/alertmanager  /incidents  /ask  /feedback        │
+                         └───────┬───────────────┬──────────────────────┬───────────────┘
+                                 │ enqueue       │ read                 │
+                       ┌─────────▼──────┐  ┌─────▼─────────────┐  ┌─────▼──────────────┐
+                       │ Redis           │  │ Postgres+pgvector │  │ LLM gateway module │
+                       │ queue / cache / │  │ chunks, incidents,│  │ retries, timeouts, │
+                       │ rate-limit /    │  │ deploys, feedback │  │ fallback model,    │
+                       │ pub-sub         │  │ (+ BM25 via tsv)  │  │ token budget, cost │
+                       └─────────┬───────┘  └─────▲─────────────┘  └────────────────────┘
+                                 │                │
+                     ┌───────────▼────┐   ┌───────┴────────┐
+                     │ analysis worker│   │ ingest worker  │  parse → chunk → embed → upsert
+                     │  (M replicas)  │   │  (K replicas)  │
+                     └────────────────┘   └────────────────┘
+
+ Observability: OpenTelemetry → Prometheus/Grafana (system), Langfuse (LLM traces, cost)
+```
+
+**Key design decisions (be able to defend each in an interview)**
+1. **Webhook returns 202 immediately; analysis happens in a worker.** Alert storms must never block or time out the sender.
+2. **Dedup + grouping before analysis.** 500 alerts from one outage → grouped by (service, alertname, fingerprint) within a time window → one analysis. Saves LLM cost and noise.
+3. **Stateless API**, all state in Postgres/Redis → `docker compose up --scale api=4` just works.
+4. **Postgres + pgvector for both vectors and BM25 (tsvector)** → one store, ACID, ACL filtering inside the query. (Note: Qdrant is the documented alternative; we justify the choice with a benchmark.)
+5. **Time-aware retrieval.** Deploys/log lines are scored with recency decay relative to the *alert time*, not "now" — this is what makes replay evaluation honest.
+6. **LLM never does arithmetic or time maths.** Tools compute "deploy happened 7 min before alert"; the LLM reasons over facts.
+7. **Graceful degradation.** If the LLM is down/slow, still return the retrieved evidence (similar incidents, recent deploys, runbook) with "summary unavailable".
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | React + Vite + TypeScript, TanStack Query, Tailwind | Fast, typed, standard |
+| API | Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (async) | Async I/O for LLM-bound workloads |
+| Workers | `arq` (async Redis queue) | Lightweight, async-native; Celery is the alternative |
+| DB | Postgres 16 + pgvector (HNSW) + tsvector | Hybrid search in one store |
+| Cache/queue | Redis 7 | Queue, semantic cache, rate limiting, pub/sub for SSE |
+| LB / edge | Traefik | Docker-native service discovery, rate-limit middleware |
+| Embeddings | Configurable: local `bge-small`/`bge-base` (sentence-transformers) or API | Compared in experiments |
+| Reranker | Cross-encoder (`bge-reranker-base`) | Compared in experiments |
+| LLM | Provider-agnostic gateway (Anthropic / OpenAI / Ollama via env) | Swap without code changes |
+| Victim system | 4 small FastAPI services + Prometheus + Alertmanager + Loki + Promtail | Realistic alerts & logs |
+| Observability | OpenTelemetry, Prometheus, Grafana, Langfuse | System + LLM-level tracing |
+| Eval | Own harness (pytest-style) + optional RAGAS for cross-check | Explainable metrics |
+| Load test | k6 (HTTP) + custom alert-storm script | Realistic scenarios |
+| CI | GitHub Actions | Lint, test, build images, **eval gate** |
+
+---
+
+## 3. Repository layout
+
+```
+incidentlens/
+├── plan.md
+├── README.md
+├── docker-compose.yml            # core: api, workers, postgres, redis, traefik, frontend
+├── docker-compose.victim.yml     # demo shop + prometheus + alertmanager + loki
+├── docker-compose.obs.yml        # grafana, langfuse, otel-collector
+├── .env.example
+├── Makefile                      # make up / down / seed / eval / loadtest / chaos
+├── backend/
+│   ├── pyproject.toml
+│   ├── Dockerfile
+│   ├── alembic/                  # migrations
+│   ├── app/
+│   │   ├── main.py               # FastAPI app factory
+│   │   ├── config.py             # pydantic-settings
+│   │   ├── api/                  # routers: webhooks, incidents, ask, feedback, health
+│   │   ├── models/               # SQLAlchemy models
+│   │   ├── schemas/              # Pydantic DTOs
+│   │   ├── ingest/               # parsers, chunkers, embedder, pipeline
+│   │   ├── retrieval/            # dense, bm25, hybrid (RRF), rerank, time-decay
+│   │   ├── context/              # log fetcher (Loki), deploy fetcher, metric snapshot
+│   │   ├── analysis/             # prompt templates, hypothesis ranking, citations
+│   │   ├── llm/                  # gateway: providers, retries, fallback, cost
+│   │   ├── cache/                # semantic cache
+│   │   ├── workers/              # arq worker settings + tasks
+│   │   └── observability/        # otel, prometheus metrics
+│   └── tests/
+├── frontend/
+│   ├── Dockerfile                # multi-stage → nginx
+│   └── src/ (pages: Incidents, IncidentDetail, Ask, KnowledgeBase, Evals)
+├── victim/
+│   ├── services/{gateway,orders,payments,inventory}/
+│   ├── chaos/                    # fault scenarios (yaml) + runner
+│   ├── prometheus/ alertmanager/ loki/ promtail/
+│   └── deploy.sh                 # fake deploy → records event via API
+├── data/
+│   ├── runbooks/                 # markdown runbooks for victim services
+│   ├── postmortems/              # written + public postmortems (normalized)
+│   └── golden/                   # eval datasets (jsonl)
+├── eval/
+│   ├── run_eval.py               # retrieval + generation + replay metrics
+│   ├── judges/                   # LLM-judge prompts
+│   ├── experiments/              # configs (yaml) per experiment
+│   └── results/                  # committed result tables (csv/md)
+├── loadtest/
+│   ├── k6/                       # scenarios
+│   └── alert_storm.py
+└── .github/workflows/            # ci.yml, eval.yml
+```
+
+---
+
+## 4. Data model (Postgres)
+
+| Table | Key columns |
+|---|---|
+| `documents` | id, source_type (runbook / postmortem / deploy / incident / log_sample), service, title, uri, content_hash, version, valid_from, created_at |
+| `chunks` | id, document_id, ord, text, tokens, embedding `vector(N)`, tsv `tsvector`, service, source_type, event_time, metadata jsonb |
+| `alerts` | id, fingerprint, alertname, service, severity, labels jsonb, annotations jsonb, starts_at, status, group_id |
+| `alert_groups` | id, key, first_seen, last_seen, count, incident_id |
+| `incidents` | id, title, status (analyzing / ready / resolved), service, started_at, resolved_at, root_cause (human-confirmed), analysis jsonb, latency_ms, cost_usd |
+| `deploys` | id, service, git_sha, author, message, diff_summary, deployed_at |
+| `hypotheses` | id, incident_id, rank, cause, confidence, evidence jsonb (chunk ids, log lines, deploy ids) |
+| `feedback` | id, incident_id, hypothesis_id, verdict (correct / wrong / partial), note, user, created_at |
+| `eval_runs` | id, git_sha, config jsonb, metrics jsonb, created_at |
+
+Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, event_time)`, `alerts.fingerprint`, `deploys(service, deployed_at)`.
+
+---
+
+## 5. Phased build plan
+
+### Phase 1 — Repo + skeleton (Day 1–2)
+- [ ] `git init`, `.gitignore`, `.editorconfig`, `README.md` stub, `.env.example`.
+- [ ] Backend: FastAPI app factory, `config.py`, `/healthz` and `/readyz` (checks DB + Redis).
+- [ ] Backend Dockerfile (multi-stage, non-root user, `uv` or `pip` with lockfile).
+- [ ] Frontend: Vite + React + TS + Tailwind; Dockerfile (build → nginx).
+- [ ] `docker-compose.yml` with postgres (pgvector image), redis, api, worker, frontend, traefik.
+- [ ] Alembic setup; first migration creates all tables in §4 + `CREATE EXTENSION vector`.
+- [ ] `Makefile` targets: `up`, `down`, `logs`, `migrate`, `test`, `fmt`, `lint`.
+- [ ] Tooling: ruff, mypy, pytest, pre-commit; eslint + prettier for frontend.
+
+**Acceptance:** `make up` → `http://localhost/` shows the UI, `http://localhost/api/healthz` returns 200, migrations applied.
+
+### Phase 2 — Victim system (Day 3–5)
+- [ ] 4 FastAPI services: `gateway → orders → payments → inventory`, each with its own Postgres schema / Redis use, JSON structured logs, Prometheus `/metrics` (request count, latency histogram, error count, DB pool usage).
+- [ ] Chaos endpoints per service (`POST /chaos/{fault}`): `latency`, `error_rate`, `db_pool_exhaustion`, `memory_leak`, `dependency_timeout`, `bad_config` (e.g. wrong env var after deploy).
+- [ ] Traffic generator (small k6 script or Python loop) so metrics/logs are non-empty.
+- [ ] Prometheus scrape config + alert rules (HighErrorRate, HighLatencyP95, PodRestarting, DBPoolSaturated, etc.).
+- [ ] Alertmanager → webhook to `http://api/webhooks/alertmanager`.
+- [ ] Loki + Promtail collecting all container logs with `service` label.
+- [ ] `deploy.sh <service>`: bumps a version/config, restarts container, `POST /deploys` with sha, author, message, diff summary.
+- [ ] `docker-compose.victim.yml`; `make victim-up`, `make chaos SCENARIO=payments_db_pool`.
+
+**Acceptance:** triggering a chaos scenario causes an alert to reach the API webhook within ~1 min, and logs are queryable in Loki.
+
+### Phase 3 — Knowledge base & ingestion (Day 6–9)
+- [ ] Write **runbooks** (markdown) for every alert rule × service — ~20 docs.
+- [ ] Write **~30 internal postmortems** for the victim system (use a template: summary, impact, timeline, root cause, trigger, resolution, action items). Vary wording so retrieval is non-trivial.
+- [ ] Import & normalise **~100 public postmortems** (Dan Luu's `post-mortems` list, Google SRE book examples) into the same template — gives volume and distractors.
+- [ ] Parsers: markdown (heading-aware), plain text, JSON log samples, deploy records.
+- [ ] Chunkers (pluggable, chosen by config): `fixed_token`, `recursive`, `heading_aware` (keeps section title as prefix), `postmortem_sections` (one chunk per template section).
+- [ ] Embedder interface (local sentence-transformers / API), batched, with retry.
+- [ ] Ingestion pipeline as arq task: hash → skip unchanged → parse → chunk → embed → upsert (idempotent). Re-ingest on content change bumps `version`.
+- [ ] `POST /documents` (upload) and `POST /ingest/reindex`; ingest progress via job status endpoint.
+- [ ] Prometheus metrics: docs ingested, chunks/sec, embed latency.
+
+**Acceptance:** `make seed` ingests all docs; re-running it is a no-op (idempotency); a search query returns sensible chunks.
+
+### Phase 4 — Retrieval engine (Day 10–13)
+- [ ] Dense retrieval: pgvector cosine, HNSW (`m`, `ef_construction`, `ef_search` configurable), metadata filters (service, source_type, time window).
+- [ ] Sparse retrieval: Postgres full-text (`ts_rank_cd`) — identifiers like `ConnectionPoolTimeout`, `payments-svc`, error codes.
+- [ ] Hybrid: **Reciprocal Rank Fusion** (k=60) of dense + sparse.
+- [ ] Reranker: cross-encoder over top-50 → top-k.
+- [ ] Time-aware scoring for deploys/log evidence: `score * exp(-Δt / τ)` where Δt is relative to `alert.starts_at`.
+- [ ] Query construction from an alert: alertname + service + annotations + **top error log signatures** (log lines clustered/deduped via a simple template-mining step, e.g. Drain3).
+- [ ] Every retriever implements one interface: `retrieve(query, filters, k) -> list[ScoredChunk]` → experiments swap via config.
+- [ ] Unit tests for RRF, time decay, filters.
+
+**Acceptance:** `/api/search?q=...&mode=hybrid&rerank=true` works; each mode is selectable via config.
+
+### Phase 5 — Context gathering & analysis (Day 14–18)
+- [ ] **Alert intake**: `/webhooks/alertmanager` validates payload → upserts alerts → groups by key in a sliding window (Redis) → enqueues *one* analysis per group → returns 202 in < 50 ms.
+- [ ] **Context collectors** (run concurrently with `asyncio.gather`, each with a timeout):
+  - Loki: error/warn logs for the service ±15 min around `starts_at`, template-mined to top signatures.
+  - Deploys: same service + direct dependencies, last 24 h before alert.
+  - Metrics snapshot: Prometheus instant queries (error rate, p95, pool usage) at alert time.
+  - Knowledge: hybrid retrieval over runbooks + postmortems.
+- [ ] **LLM gateway**: provider adapters, timeout, retry with jitter, circuit breaker, fallback model, per-request token budget, cost accounting, Langfuse trace.
+- [ ] **Analysis prompt**: structured output (JSON schema) → list of hypotheses `{cause, confidence, evidence_ids[], next_steps[]}`; every claim must cite an evidence id; "insufficient evidence" allowed.
+- [ ] **Citation validator**: drop/flag hypotheses citing ids not in the provided context.
+- [ ] **Streaming**: worker publishes progress + partial output to Redis pub/sub → API exposes SSE `/incidents/{id}/stream`.
+- [ ] **Ask mode**: `/ask` — free-form question about an incident or the KB, with conversation in Redis.
+- [ ] **Semantic cache**: embed normalised alert signature; if cosine > threshold and same service within TTL → reuse analysis (track hit rate).
+- [ ] **Degradation**: LLM failure → incident still `ready` with raw evidence and `analysis_status=degraded`.
+
+**Acceptance:** run a chaos scenario → incident appears with ≥1 hypothesis citing the correct deploy/log/runbook; LLM disabled → evidence-only incident still renders.
+
+### Phase 6 — Frontend (Day 19–22)
+- [ ] **Incidents list**: live (SSE/polling), severity, service, status, time-to-analysis.
+- [ ] **Incident detail**: timeline (alerts, deploys, log spikes on one time axis), ranked hypotheses with confidence bars, expandable evidence (log lines, diff, runbook excerpt), next steps, 👍/👎 + "mark as actual root cause".
+- [ ] **Ask panel**: chat scoped to the incident, streaming, inline citations.
+- [ ] **Knowledge base**: upload runbook/postmortem, ingestion status, search playground (toggle dense/sparse/hybrid/rerank and see ranks change — great for demos).
+- [ ] **Evals page**: table/chart of `eval_runs` over commits.
+- [ ] Auth: simple JWT login (seeded users) + role (viewer/responder/admin).
+
+**Acceptance:** full demo loop works in the browser: chaos → incident appears → hypotheses stream in → feedback recorded.
+
+### Phase 7 — Evaluation framework (Day 23–28) ⭐ core of the interview story
+- [ ] **Golden retrieval set** (`data/golden/retrieval.jsonl`, ~200 rows): `{query, relevant_chunk_ids[]}` — 50 hand-written, rest LLM-generated from chunks then **manually reviewed**. Include hard negatives (similar-but-wrong services).
+- [ ] **Replay set** (`data/golden/replay.jsonl`, ~40 incidents): for each chaos scenario × variant, capture the frozen snapshot (alert payload, logs, deploys, metrics) + **true root cause label**. Replays run offline and deterministic — no live system needed.
+- [ ] **Metrics**:
+  - Retrieval: Recall@k (k=3,5,10), MRR, nDCG@10.
+  - Replay: **Top-1 / Top-3 root-cause accuracy**, evidence precision (cited evidence actually relevant).
+  - Generation: faithfulness (each claim supported by cited evidence), answer relevance, citation validity rate, correct "insufficient evidence" rate on unanswerable cases.
+  - Ops: latency p50/p95, tokens, $ per incident.
+- [ ] **LLM-as-judge** prompts in `eval/judges/`; **calibrate**: hand-label 50 outputs, report judge–human agreement (Cohen's κ). Use a different/stronger model as judge than generator.
+- [ ] `make eval CONFIG=eval/experiments/baseline.yaml` → writes `eval/results/<date>_<name>.md` + row in `eval_runs`.
+- [ ] Root-cause match is checked by label (each scenario has a canonical cause id), not free text — objective.
+
+**Acceptance:** one command produces a full metrics table for any config.
+
+### Phase 8 — Optimisation experiments (Day 29–33)
+Run each, record in `eval/results/EXPERIMENTS.md` (table: config → metrics → decision):
+- [ ] E1 Chunking: fixed-512 vs recursive vs heading-aware vs postmortem-sections.
+- [ ] E2 Embeddings: bge-small vs bge-base vs one API model (quality vs latency vs cost).
+- [ ] E3 Retrieval: dense vs BM25 vs hybrid RRF.
+- [ ] E4 Reranker: off vs cross-encoder (top-50 → 5/8/10).
+- [ ] E5 Query construction: raw alert text vs + log signatures vs + LLM query rewrite.
+- [ ] E6 Time decay τ: none / 1 h / 6 h / 24 h — effect on replay Top-3.
+- [ ] E7 HNSW `ef_search`: recall vs latency curve (chart).
+- [ ] E8 Context size: top-k 5 / 10 / 20 → accuracy vs tokens vs cost.
+- [ ] E9 Generator model: large vs small vs local (accuracy vs cost vs latency).
+- [ ] E10 Semantic-cache threshold: hit rate vs wrong-reuse rate.
+- [ ] Lock the winning config as `production.yaml`; README shows baseline → final deltas.
+
+**Acceptance:** EXPERIMENTS.md has every experiment with numbers and a one-line decision.
+
+### Phase 9 — Production hardening (Day 34–37)
+- [ ] Traefik: rate limiting per IP/token, request size limits, timeouts, sticky-free LB across api replicas.
+- [ ] Redis token-bucket per user for `/ask`; global LLM concurrency semaphore (protects provider rate limits) with queue + backpressure (429 + `Retry-After`).
+- [ ] PgBouncer in transaction mode; tuned SQLAlchemy pool.
+- [ ] Idempotency keys on webhook (Alertmanager retries!) — dedupe by fingerprint + startsAt.
+- [ ] Prompt-injection guard: log lines and docs are *data* — delimit them, strip instructions, never let them trigger tools.
+- [ ] Secrets via env/Docker secrets; PII/secret scrubbing in logs before embedding/LLM (emails, tokens, IPs).
+- [ ] OpenTelemetry tracing across api → worker → DB → LLM; Grafana dashboards: RPS, p95, queue depth, worker lag, cache hit rate, LLM tokens/$, error rate.
+- [ ] Health/readiness probes, graceful shutdown (drain in-flight jobs).
+- [ ] Structured JSON logs with request/trace ids.
+
+### Phase 10 — Load & resilience testing (Day 38–41)
+- [ ] **k6 scenario A — responders**: 2,000 virtual users; mix 60% view incidents, 30% `/ask`, 10% search; ramp 0→2,000 over 5 min, hold 10 min.
+- [ ] **Scenario B — alert storm**: `alert_storm.py` fires 500 alerts/min across 3 services for 10 min. Verify: webhook p99 < 100 ms, zero dropped alerts, grouping collapses to a handful of incidents, queue drains.
+- [ ] **Scenario C — LLM outage**: mock provider returns 500/timeouts → circuit opens, fallback model used, degraded incidents still served.
+- [ ] Use a **mock LLM server** (configurable latency, e.g. 2–6 s) for load tests so you test *your* system, not burn API credits; one smaller run against the real provider.
+- [ ] Scale experiments: api replicas 1 → 2 → 4 → 8, workers 1 → 4 → 8; plot throughput & p95; identify the bottleneck at each step (expected order: workers → LLM concurrency → DB connections).
+- [ ] Write `loadtest/RESULTS.md` with charts and the fix applied at each bottleneck.
+
+**Acceptance:** documented results meeting the §0 targets, or an honest write-up of where it breaks and why.
+
+### Phase 11 — CI/CD & deployment (Day 42–45)
+- [ ] GitHub Actions `ci.yml`: ruff, mypy, pytest (with Postgres+Redis services), eslint, frontend build, Docker build.
+- [ ] `eval.yml`: on PRs touching `backend/app/{retrieval,analysis,ingest}` or prompts → run retrieval + replay eval on a small fixed subset; **fail if Top-3 accuracy or faithfulness drops > 3 pts vs main**; post metrics table as PR comment.
+- [ ] Push images to GHCR with sha tags.
+- [ ] Deploy to a single cloud VM via compose (stretch: k3s + HPA on queue depth).
+- [ ] README: problem, architecture diagram, demo GIF, metrics table, experiments summary, load-test charts, "how to run in 3 commands".
+
+### Phase 12 — Feedback loop (stretch)
+- [ ] Responder marks actual root cause → incident auto-generates a draft postmortem → after approval, ingested into KB (system gets smarter over time).
+- [ ] Feedback-labelled incidents appended to the replay set (online → offline eval loop).
+- [ ] Weekly report: accuracy trend from feedback, top recurring causes.
+
+---
+
+## 6. Chaos scenarios (ground truth for replay eval)
+
+| id | Fault | Injected via | True root cause label |
+|---|---|---|---|
+| S1 | payments DB pool exhausted | chaos `db_pool_exhaustion` | `payments.db_pool_exhaustion` |
+| S2 | bad config deploy (wrong inventory URL) | `deploy.sh orders --bad-config` | `orders.bad_config_deploy` |
+| S3 | latency in inventory cascades to orders | chaos `latency` on inventory | `inventory.latency_cascade` |
+| S4 | memory leak → restarts | chaos `memory_leak` | `gateway.memory_leak` |
+| S5 | dependency timeout (external payment provider) | chaos `dependency_timeout` | `payments.upstream_timeout` |
+| S6 | code bug deploy (5xx on one endpoint) | `deploy.sh payments --buggy` | `payments.buggy_deploy` |
+| S7 | Redis eviction / cache stampede | chaos on redis | `orders.cache_stampede` |
+| S8 | noise: deploy happened but unrelated fault | deploy + unrelated chaos | tests the model **doesn't** blame every deploy |
+
+Each scenario gets 4–6 variants (different timing, noise, wording) → ~40 replay cases.
+
+---
+
+## 7. Interview talking points (fill in real numbers as you go)
+
+- "Baseline Top-3 root-cause accuracy was __; hybrid + reranker + log-signature queries took it to __."
+- "Time-aware decay fixed the 'blame the old deploy' failure mode — S8 accuracy went __ → __."
+- "Alert storm of 500/min collapsed to __ incidents via grouping; webhook p99 __ ms."
+- "Bottleneck at 2,000 users was __; fixed with __; p95 went __ → __."
+- "Semantic cache hit rate __%, saving $__/1k incidents."
+- "Every PR runs the eval gate; it caught __ regressions."
+- "LLM judge agreement with my labels κ = __."
+
+---
+
+## 8. Working agreement
+
+- Commit after each completed checkbox (small, descriptive messages, no co-author trailers).
+- Every phase updates README + this plan's checkboxes.
+- No experiment result is claimed without a file in `eval/results/` or `loadtest/` backing it.
