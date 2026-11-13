@@ -28,6 +28,27 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
+    ollama_keep_alive: str = "30m"  # keep the model in GPU memory between incidents
+    ollama_num_ctx: int = 8192
+    # free-tier quota guard (check current limits in Google AI Studio)
+    gemini_rpm: int = 10
+    gemini_rpd: int = 250
+    llm_timeout_s: float = 120.0
+    llm_max_retries: int = 2
+    llm_concurrency: int = 4  # per provider, per process
+    circuit_failure_threshold: int = 3
+    circuit_cooldown_s: float = 60.0
+    # mock provider (load tests): no network, configurable latency and failure injection
+    mock_llm_latency_ms: int = 3000
+    mock_llm_error_rate: float = 0.0
+    mock_llm_rate_limit_rate: float = 0.0
+
+    # ---- incidents / analysis ----
+    loki_url: str = "http://loki:3100"
+    prometheus_url: str = "http://prometheus:9090"
+    incident_window_min: int = 15  # related alerts within this window join one incident
+    analysis_defer_s: int = 20  # wait for sibling alerts before analysing (like group_wait)
+    analysis_rerank: bool = True
 
     # ---- knowledge base / ingestion ----
     data_dir: str = "/data"
