@@ -52,7 +52,7 @@ async def alertmanager_webhook(payload: AlertmanagerWebhook, session: Session) -
         "alerts_received",
         count=len(rows),
         status=payload.status,
-        alertnames=sorted({r["alertname"] for r in rows}),
+        alertnames=sorted({a.labels.get("alertname", "unknown") for a in payload.alerts}),
     )
     return WebhookAccepted(received=len(rows))
 
