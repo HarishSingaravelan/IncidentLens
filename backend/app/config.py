@@ -29,8 +29,18 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
 
+    # ---- knowledge base / ingestion ----
+    data_dir: str = "/data"
+    model_cache_dir: str = "/models"
+    embedding_provider: Literal["fastembed", "ollama"] = "fastembed"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
+    embedding_batch_size: int = 32
+    ollama_embedding_model: str = "nomic-embed-text"
+    # fixed_token | recursive | heading_aware | postmortem_sections
+    chunker: str = "heading_aware"
+    chunk_size: int = 300  # approximate tokens
+    chunk_overlap: int = 40
 
     @property
     def database_url(self) -> str:

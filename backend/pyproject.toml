@@ -15,14 +15,19 @@ dependencies = [
   "redis>=5.2",
   "structlog>=24.4",
   "arq>=0.26",
+  "fastembed>=0.5",
+  "pyyaml>=6.0",
+  "python-multipart>=0.0.18",
+  "prometheus-client>=0.21",
+  "httpx>=0.28",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
-  "httpx>=0.28",
   "ruff>=0.8",
+  "types-pyyaml",
   "mypy>=1.13",
 ]
 

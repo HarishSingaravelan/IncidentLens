@@ -2,12 +2,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from app.api import deploys, health, webhooks
+from app.api import deploys, health, knowledge, webhooks
 from app.config import get_settings
 from app.db import engine
 from app.logging import configure_logging
+from app.queue import close_queue
 from app.redis_client import redis
 
 log = structlog.get_logger()
@@ -22,6 +24,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # graceful shutdown: release pooled connections
     await engine.dispose()
     await redis.aclose()
+    await close_queue()
     log.info("shutdown")
 
 
@@ -33,8 +36,13 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for router in (health.router, webhooks.router, deploys.router):
+    for router in (health.router, webhooks.router, deploys.router, knowledge.router):
         app.include_router(router, prefix="/api")
+
+    @app.get("/api/metrics", include_in_schema=False)
+    async def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
     return app
 
 
