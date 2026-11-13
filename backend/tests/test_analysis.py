@@ -333,20 +333,10 @@ async def test_semantic_cache_reuses_analysis_for_repeat_failure(
 def test_primary_alert_is_the_deepest_failing_service() -> None:
     """Regression (live S8): a transient gateway connection blip fired first during an
     unrelated deploy; the payments/provider failure underneath is the origin."""
-    from app.analysis.context import choose_primary
-    from app.models import Alert
+    from app.analysis.context import AlertRow, choose_primary
 
-    def a(name: str, svc: str, sec: int, sev: str = "critical") -> Alert:
-        return Alert(
-            alertname=name,
-            service=svc,
-            severity=sev,
-            starts_at=T0 + timedelta(seconds=sec),
-            labels={},
-            annotations={},
-            fingerprint=name + svc,
-            status="firing",
-        )
+    def a(name: str, svc: str, sec: int, sev: str = "critical") -> AlertRow:
+        return AlertRow(name, svc, sev, {}, {}, T0 + timedelta(seconds=sec))
 
     alerts = [
         a("UpstreamConnectionErrors", "gateway", 0),
@@ -358,3 +348,24 @@ def test_primary_alert_is_the_deepest_failing_service() -> None:
     p = choose_primary(alerts, get_topology())
     # deepest service first; within it, the cause-pointing alert beats generic HighErrorRate
     assert (p.alertname, p.service) == ("UpstreamTimeouts", "payments")
+
+
+async def test_snapshot_replays_to_identical_evidence(
+    incident: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay fidelity: a stored snapshot rebuilds exactly the evidence the live run used."""
+    from app.analysis.context import RawInputs, assemble_context
+
+    use_llm(monkeypatch, AnalysisOut(summary="s", hypotheses=[hyp()]).model_dump_json())
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake_observability)) as http:
+        await analyzer.analyze_incident(incident, http)
+    async with SessionLocal() as s:
+        inc = await s.get(Incident, incident)
+    assert inc is not None and inc.analysis is not None
+    snap = inc.analysis["snapshot"]
+    snap = json.loads(json.dumps(snap))  # must survive a JSON round trip (stored on disk)
+
+    ctx = await assemble_context(RawInputs.from_json(snap))
+    live = [(e["id"], e["text"]) for e in inc.analysis["evidence"]]
+    replayed = [(e.id, e.text) for e in ctx.evidence]
+    assert replayed == live

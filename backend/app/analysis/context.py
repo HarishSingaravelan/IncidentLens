@@ -11,7 +11,7 @@ incident (Phase 7) sees exactly what a live analysis would have seen.
 import asyncio
 import time
 from collections.abc import Coroutine
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -71,7 +71,7 @@ class IncidentContext:
 # ---------------------------------------------------------------- alerts
 
 
-def alert_evidence(alerts: list[Alert]) -> list[Evidence]:
+def alert_evidence(alerts: "list[AlertRow]") -> list[Evidence]:
     out = []
     for i, a in enumerate(sorted(alerts, key=lambda a: a.starts_at), 1):
         summary = a.annotations.get("summary", "")
@@ -238,12 +238,93 @@ async def collect_metrics(client: httpx.AsyncClient, at: datetime) -> list[Evide
     return out
 
 
+# ---------------------------------------------------------------- raw inputs (replayable)
+
+
+@dataclass
+class AlertRow:
+    """Plain alert record: built from the DB live, or from a snapshot on replay."""
+
+    alertname: str
+    service: str | None
+    severity: str | None
+    labels: dict[str, Any]
+    annotations: dict[str, Any]
+    starts_at: datetime
+
+    @classmethod
+    def from_model(cls, a: Alert) -> "AlertRow":
+        return cls(a.alertname, a.service, a.severity, a.labels, a.annotations, a.starts_at)
+
+
+@dataclass
+class DeployRow:
+    service: str
+    git_sha: str
+    author: str
+    message: str
+    diff_summary: str | None
+    deployed_at: datetime
+
+
+@dataclass
+class RawInputs:
+    """Everything collected live for one analysis, before any modelling choice is applied.
+
+    Stored with each analysis as a *snapshot*: replaying it with a different retrieval
+    config, prompt or model changes only the thing under test (Phase 7/8 experiments).
+    """
+
+    incident_id: str
+    services: list[str]
+    started_at: datetime
+    at: datetime
+    alerts: list[AlertRow]
+    log_records: list[dict[str, Any]] = field(default_factory=list)
+    metrics: list[Evidence] = field(default_factory=list)
+    deploys: list[DeployRow] = field(default_factory=list)
+    errors: dict[str, str] = field(default_factory=dict)
+    timings_ms: dict[str, float] = field(default_factory=dict)
+
+    def to_json(self) -> dict[str, Any]:
+        def iso(d: datetime) -> str:
+            return d.isoformat()
+
+        return {
+            "version": 1,
+            "incident_id": self.incident_id,
+            "services": self.services,
+            "started_at": iso(self.started_at),
+            "at": iso(self.at),
+            "alerts": [{**asdict(a), "starts_at": iso(a.starts_at)} for a in self.alerts],
+            "log_records": self.log_records,
+            "metrics": [asdict(m) for m in self.metrics],
+            "deploys": [{**asdict(d), "deployed_at": iso(d.deployed_at)} for d in self.deploys],
+            "errors": self.errors,
+        }
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> "RawInputs":
+        ts = datetime.fromisoformat
+        return cls(
+            incident_id=d["incident_id"],
+            services=d["services"],
+            started_at=ts(d["started_at"]),
+            at=ts(d["at"]),
+            alerts=[AlertRow(**{**a, "starts_at": ts(a["starts_at"])}) for a in d["alerts"]],
+            log_records=d["log_records"],
+            metrics=[Evidence(**m) for m in d["metrics"]],
+            deploys=[DeployRow(**{**x, "deployed_at": ts(x["deployed_at"])}) for x in d["deploys"]],
+            errors=d.get("errors", {}),
+        )
+
+
 # ---------------------------------------------------------------- deploys
 
 
-async def collect_deploys(primary_service: str, started_at: datetime) -> list[Evidence]:
+async def fetch_deploys(started_at: datetime) -> list[DeployRow]:
     async with SessionLocal() as session:
-        deploys = (
+        rows = (
             await session.scalars(
                 select(Deploy).where(
                     Deploy.deployed_at >= started_at - timedelta(hours=24),
@@ -251,7 +332,16 @@ async def collect_deploys(primary_service: str, started_at: datetime) -> list[Ev
                 )
             )
         ).all()
-    ranked = score_deploys(list(deploys), started_at, primary_service, get_topology())
+    return [
+        DeployRow(d.service, d.git_sha, d.author, d.message, d.diff_summary, d.deployed_at)
+        for d in rows
+    ]
+
+
+def deploy_evidence(
+    deploys: list[DeployRow], started_at: datetime, primary_service: str
+) -> list[Evidence]:
+    ranked = score_deploys(deploys, started_at, primary_service, get_topology())
     out = []
     for i, sd in enumerate([r for r in ranked if r.score >= 0.05][:5], 1):
         d = sd.deploy
@@ -277,8 +367,15 @@ async def collect_deploys(primary_service: str, started_at: datetime) -> list[Ev
 # ---------------------------------------------------------------- knowledge
 
 
+def default_retrieval_config() -> RetrievalConfig:
+    return RetrievalConfig(k=6, rerank=get_settings().analysis_rerank)
+
+
 async def collect_knowledge(
-    primary: Alert, signatures: list[Signature], started_at: datetime
+    primary: AlertRow,
+    signatures: list[Signature],
+    started_at: datetime,
+    cfg: RetrievalConfig | None = None,
 ) -> tuple[str, list[Evidence]]:
     alert = AlertContext(
         alertname=primary.alertname,
@@ -288,9 +385,10 @@ async def collect_knowledge(
         labels=primary.labels,
     )
     query = build_query(alert, signatures)
-    cfg = RetrievalConfig(k=6, rerank=get_settings().analysis_rerank)
     async with SessionLocal() as session:
-        res = await retrieve(session, query, cfg, Filters(as_of=started_at))
+        res = await retrieve(
+            session, query, cfg or default_retrieval_config(), Filters(as_of=started_at)
+        )
     out = [
         Evidence(
             f"K{i}",
@@ -311,7 +409,7 @@ async def collect_knowledge(
 # ---------------------------------------------------------------- orchestration
 
 
-def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
+def choose_primary(alerts: list[AlertRow], topo: Topology) -> AlertRow:
     """The alert that best represents the ORIGIN: the deepest failing service (the one the
     other alerting services depend on), then cause-pointing alerts before generic symptoms,
     then critical before warning, then earliest.
@@ -321,7 +419,7 @@ def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
     """
     services = {a.service for a in alerts if a.service}
 
-    def depth(a: Alert) -> int:
+    def depth(a: AlertRow) -> int:
         if not a.service:
             return 0
         return sum(1 for s in services if s != a.service and topo.depends_on(s, a.service))
@@ -341,45 +439,68 @@ def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
 SYMPTOM_ALERTS = {"HighErrorRate", "HighLatencyP95"}
 
 
-async def gather_context(
+async def _timed[R](
+    name: str, coro: Coroutine[Any, Any, R], errors: dict[str, str], timings: dict[str, float]
+) -> R | None:
+    start = time.perf_counter()
+    try:
+        return await asyncio.wait_for(coro, COLLECTOR_TIMEOUT_S)
+    except Exception as e:  # degrade, don't fail
+        errors[name] = f"{type(e).__name__}: {e}"[:300]
+        log.warning("collector_failed", collector=name, error=errors[name])
+        return None
+    finally:
+        timings[name] = round((time.perf_counter() - start) * 1000, 1)
+
+
+async def collect_raw(
     incident_id: str,
-    alerts: list[Alert],
+    alerts: list[AlertRow],
     services: list[str],
     started_at: datetime,
     at: datetime,
     client: httpx.AsyncClient,
-) -> IncidentContext:
+) -> RawInputs:
+    """Live collection only: logs, metrics, deploys. No modelling choices here."""
     topo = get_topology()
-    ctx = IncidentContext(incident_id, services, started_at, at)
-    ctx.alerts = alert_evidence(alerts)
-    primary = choose_primary(alerts, topo)
-    ctx.primary_service = primary.service
+    raw = RawInputs(incident_id, services, started_at, at, alerts)
     log_services = sorted(
         {s for svc in services for s in {svc, *topo.upstreams(svc)}} - topo.external
     )
-
-    async def timed[R](name: str, coro: Coroutine[Any, Any, R]) -> R | None:
-        start = time.perf_counter()
-        try:
-            return await asyncio.wait_for(coro, COLLECTOR_TIMEOUT_S)
-        except Exception as e:  # degrade, don't fail
-            ctx.errors[name] = f"{type(e).__name__}: {e}"[:300]
-            log.warning("collector_failed", collector=name, error=ctx.errors[name])
-            return None
-        finally:
-            ctx.timings_ms[name] = round((time.perf_counter() - start) * 1000, 1)
-
+    since = started_at - LOOKBACK_BEFORE_ALERT
     records, metrics, deploys = await asyncio.gather(
-        timed("logs", collect_logs(client, log_services, started_at - LOOKBACK_BEFORE_ALERT, at)),
-        timed("metrics", collect_metrics(client, at)),
-        timed("deploys", collect_deploys(primary.service or "", started_at)),
+        _timed("logs", collect_logs(client, log_services, since, at), raw.errors, raw.timings_ms),
+        _timed("metrics", collect_metrics(client, at), raw.errors, raw.timings_ms),
+        _timed("deploys", fetch_deploys(started_at), raw.errors, raw.timings_ms),
     )
-    ctx.signatures = mine_signatures(records or [], top=8)
-    ctx.logs = log_evidence(ctx.signatures)
-    ctx.metrics = metrics or []
-    ctx.deploys = deploys or []
+    raw.log_records = records or []
+    raw.metrics = metrics or []
+    raw.deploys = deploys or []
+    return raw
 
-    knowledge = await timed("knowledge", collect_knowledge(primary, ctx.signatures, started_at))
+
+async def assemble_context(
+    raw: RawInputs, retrieval: RetrievalConfig | None = None
+) -> IncidentContext:
+    """Turn raw inputs into citable evidence and retrieve knowledge. Deterministic given
+    the raw inputs and the knowledge base: this is what replays re-run."""
+    topo = get_topology()
+    ctx = IncidentContext(raw.incident_id, raw.services, raw.started_at, raw.at)
+    ctx.errors = dict(raw.errors)
+    ctx.timings_ms = dict(raw.timings_ms)
+    ctx.alerts = alert_evidence(raw.alerts)
+    primary = choose_primary(raw.alerts, topo)
+    ctx.primary_service = primary.service
+    ctx.signatures = mine_signatures(raw.log_records, top=8)
+    ctx.logs = log_evidence(ctx.signatures)
+    ctx.metrics = raw.metrics
+    ctx.deploys = deploy_evidence(raw.deploys, raw.started_at, primary.service or "")
+    knowledge = await _timed(
+        "knowledge",
+        collect_knowledge(primary, ctx.signatures, raw.started_at, retrieval),
+        ctx.errors,
+        ctx.timings_ms,
+    )
     if knowledge:
         ctx.retrieval_query, ctx.knowledge = knowledge
     return ctx

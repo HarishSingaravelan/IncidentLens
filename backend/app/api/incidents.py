@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.analysis import cache as semcache
 from app.analysis import events
-from app.auth.deps import Responder, Viewer
+from app.auth.deps import Admin, Responder, Viewer
 from app.config import get_settings
 from app.db import get_session
 from app.llm.gateway import get_gateway
@@ -343,6 +343,16 @@ async def incident_timeline(incident_id: uuid.UUID, session: Session, _: Viewer)
         ],
         error=error,
     )
+
+
+@router.get("/{incident_id}/snapshot")
+async def incident_snapshot(incident_id: uuid.UUID, session: Session, _: Admin) -> dict[str, Any]:
+    """Raw inputs of the latest analysis: exported into the replay eval set."""
+    inc = await _load(session, incident_id)
+    snap = (inc.analysis or {}).get("snapshot")
+    if not snap:
+        raise HTTPException(404, "no snapshot recorded for this incident")
+    return snap  # type: ignore[no-any-return]
 
 
 @router.get("/{incident_id}/events")

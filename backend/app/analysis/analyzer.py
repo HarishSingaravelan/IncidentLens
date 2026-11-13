@@ -6,7 +6,7 @@ the collected evidence and rule-based suspects (top origin error, correlated dep
 
 import time
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,11 +18,11 @@ from sqlalchemy.orm import selectinload
 
 from app.analysis import cache as semcache
 from app.analysis import events
-from app.analysis.context import IncidentContext, gather_context
+from app.analysis.context import AlertRow, IncidentContext, assemble_context, collect_raw
 from app.analysis.prompt import PROMPT_VERSION, SYSTEM, build_prompt
 from app.analysis.schema import AnalysisOut, HypothesisOut, to_label
 from app.db import SessionLocal
-from app.llm.gateway import get_gateway
+from app.llm.gateway import LLMGateway, get_gateway
 from app.llm.types import AllProvidersFailed, LLMRequest, LLMResponse
 from app.models import Hypothesis, Incident
 from app.retrieval.topology import get_topology
@@ -109,6 +109,45 @@ def _evidence_json(ctx: IncidentContext) -> list[dict[str, Any]]:
     return [asdict(e) for e in ctx.evidence]
 
 
+@dataclass
+class Diagnosis:
+    hypotheses: list[HypothesisOut]
+    summary: str
+    insufficient: bool
+    status: str  # ready | degraded
+    citation_stats: dict[str, Any]
+    llm: LLMResponse | None
+    llm_error: str | None
+
+
+async def diagnose(
+    ctx: IncidentContext, gateway: LLMGateway, incident_id: uuid.UUID | None = None
+) -> Diagnosis:
+    """The modelling step: evidence -> prompt -> LLM -> validated hypotheses. Pure with
+    respect to its inputs, so live analysis and offline eval replays share it exactly."""
+    req = LLMRequest(
+        system=SYSTEM,
+        prompt=build_prompt(ctx, get_topology()),
+        purpose="analysis",
+        max_tokens=1500,
+        incident_id=incident_id,
+    )
+    try:
+        out, llm = await gateway.complete_json(req, AnalysisOut)
+    except (AllProvidersFailed, ValidationError, ValueError) as e:
+        return Diagnosis(
+            hypotheses=fallback_hypotheses(ctx),
+            summary="LLM unavailable: showing the collected evidence and rule-based suspects.",
+            insufficient=False,
+            status="degraded",
+            citation_stats={},
+            llm=None,
+            llm_error=f"{type(e).__name__}: {e}"[:500],
+        )
+    hyps, stats = validate_citations(out, ctx)
+    return Diagnosis(hyps, out.summary, out.insufficient_evidence, "ready", stats, llm, None)
+
+
 async def analyze_incident(
     incident_id: str,
     client: httpx.AsyncClient,
@@ -123,14 +162,15 @@ async def analyze_incident(
         )
         if incident is None:
             return {"error": "incident not found"}
-        alerts = list(incident.alerts)
+        alerts = [AlertRow.from_model(a) for a in incident.alerts]
         services = list(incident.services)
         started_at = incident.started_at
 
     at = at or datetime.now(UTC)
     await events.reset(incident_id)
     await events.publish(incident_id, "collecting", "Collecting logs, metrics, deploys")
-    ctx = await gather_context(incident_id, alerts, services, started_at, at, client)
+    raw = await collect_raw(incident_id, alerts, services, started_at, at, client)
+    ctx = await assemble_context(raw)
     await events.publish(
         incident_id,
         "context_ready",
@@ -158,23 +198,14 @@ async def analyze_incident(
         )
         summary, insufficient, status = cached["summary"], False, "ready"
     else:
-        prompt = build_prompt(ctx, get_topology())
-        req = LLMRequest(
-            system=SYSTEM, prompt=prompt, purpose="analysis", max_tokens=1500, incident_id=iid
-        )
         await events.publish(incident_id, "llm", "Asking the model for root-cause hypotheses")
-        try:
-            out, llm = await get_gateway().complete_json(req, AnalysisOut)
-            hyps, citation_stats = validate_citations(out, ctx)
-            summary, insufficient, status = out.summary, out.insufficient_evidence, "ready"
+        d = await diagnose(ctx, get_gateway(), iid)
+        hyps, summary, insufficient, status = d.hypotheses, d.summary, d.insufficient, d.status
+        citation_stats, llm, llm_error = d.citation_stats, d.llm, d.llm_error
+        if status == "ready":
             await semcache.store(cache_service, ctx, summary, hyps)
-        except (AllProvidersFailed, ValidationError, ValueError) as e:
-            llm_error = f"{type(e).__name__}: {e}"[:500]
+        else:
             log.warning("analysis_degraded", incident_id=incident_id, error=llm_error)
-            hyps = fallback_hypotheses(ctx)
-            citation_stats = {}
-            summary = "LLM unavailable: showing the collected evidence and rule-based suspects."
-            insufficient, status = False, "degraded"
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     analysis = {
@@ -189,6 +220,8 @@ async def analyze_incident(
         "timings_ms": {**ctx.timings_ms, "total": latency_ms},
         "citations": citation_stats,
         "cache": cache_info,
+        # raw inputs, so this exact analysis can be replayed offline (eval, regressions)
+        "snapshot": raw.to_json(),
         "llm": {
             "provider": llm.provider if llm else None,
             "model": llm.model if llm else None,
