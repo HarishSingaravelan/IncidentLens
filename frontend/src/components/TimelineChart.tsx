@@ -12,11 +12,13 @@ const SEVERITY_COLOR: Record<string, string> = {
   warning: 'var(--status-warning)',
 }
 
-function niceMax(v: number): number {
-  if (v <= 0) return 1
-  const exp = Math.pow(10, Math.floor(Math.log10(v)))
-  const f = v / exp
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp
+/** Round tick step (1, 2 or 5 x 10^n) giving ~4-6 ticks, and the axis max it implies. */
+function niceScale(max: number): { step: number; top: number } {
+  const target = Math.max(max, 1) / 5
+  const exp = Math.pow(10, Math.floor(Math.log10(target)))
+  const f = target / exp
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp
+  return { step, top: Math.max(step, Math.ceil(Math.max(max, 1) / step) * step) }
 }
 
 type Hover =
@@ -49,7 +51,8 @@ export function TimelineChart({ data, incidentStart }: { data: Timeline; inciden
   const plotW = width - M.left - M.right
   const plotH = H - M.top - M.bottom
   const x = (t: number) => M.left + ((t - t0) / (t1 - t0)) * plotW
-  const yMax = niceMax(Math.max(0, ...data.series.flatMap((s) => s.points.map((p) => p[1]))))
+  const scale = niceScale(Math.max(0, ...data.series.flatMap((s) => s.points.map((p) => p[1]))))
+  const yMax = scale.top
   const y = (v: number) => M.top + plotH - (v / yMax) * plotH
 
   // shared time axis: union of sample timestamps (Prometheus aligns them to the step)
@@ -77,7 +80,7 @@ export function TimelineChart({ data, incidentStart }: { data: Timeline; inciden
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.series, yMax, width])
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax)
+  const yTicks = Array.from({ length: Math.round(yMax / scale.step) + 1 }, (_, i) => i * scale.step)
   const xTicks = Array.from({ length: 6 }, (_, i) => t0 + ((t1 - t0) * i) / 5)
   const startT = new Date(incidentStart).getTime() / 1000
 
@@ -218,7 +221,7 @@ export function TimelineChart({ data, incidentStart }: { data: Timeline; inciden
                 fill="var(--ink-muted)"
                 className="tabular-nums"
               >
-                {v < 10 ? v.toFixed(v % 1 ? 1 : 0) : v.toFixed(0)}
+                {Number(v.toFixed(2))}
               </text>
             </g>
           ))}
