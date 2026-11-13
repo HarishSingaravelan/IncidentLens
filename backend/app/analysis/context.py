@@ -313,7 +313,8 @@ async def collect_knowledge(
 
 def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
     """The alert that best represents the ORIGIN: the deepest failing service (the one the
-    other alerting services depend on), then critical before warning, then earliest.
+    other alerting services depend on), then cause-pointing alerts before generic symptoms,
+    then critical before warning, then earliest.
 
     Not simply the first alert: a transient symptom on a caller can fire first (e.g. a
     restart during an unrelated deploy) and would steer retrieval and deploy scoring wrong.
@@ -325,7 +326,19 @@ def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
             return 0
         return sum(1 for s in services if s != a.service and topo.depends_on(s, a.service))
 
-    return min(alerts, key=lambda a: (-depth(a), 0 if a.severity == "critical" else 1, a.starts_at))
+    return min(
+        alerts,
+        key=lambda a: (
+            -depth(a),
+            a.alertname in SYMPTOM_ALERTS,  # cause-pointing alerts describe the origin better
+            0 if a.severity == "critical" else 1,
+            a.starts_at,
+        ),
+    )
+
+
+# fire for almost any failure and say little about WHY (unlike DBPoolSaturated, UpstreamTimeouts)
+SYMPTOM_ALERTS = {"HighErrorRate", "HighLatencyP95"}
 
 
 async def gather_context(

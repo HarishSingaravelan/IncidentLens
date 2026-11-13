@@ -356,4 +356,5 @@ def test_primary_alert_is_the_deepest_failing_service() -> None:
         a("HighErrorRate", "orders", 12),
     ]
     p = choose_primary(alerts, get_topology())
-    assert (p.alertname, p.service) == ("HighErrorRate", "payments")  # deepest, then critical
+    # deepest service first; within it, the cause-pointing alert beats generic HighErrorRate
+    assert (p.alertname, p.service) == ("UpstreamTimeouts", "payments")
