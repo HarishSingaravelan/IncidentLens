@@ -1,0 +1,10 @@
+{
+  "_comment": "Per ground-truth label: knowledge documents a good retrieval should surface for that failure (context recall in replay evals). Matched as substrings of document path or title.",
+  "payments.db_pool_exhaustion": ["runbooks/db-pool-saturated.md", "PM-2025-014", "PM-2025-031", "PM-2026-007"],
+  "orders.bad_config_deploy": ["runbooks/upstream-connection-errors.md", "PM-2025-040", "PM-2026-012", "PM-2025-022", "runbooks/rollback-deploy.md"],
+  "inventory.latency_cascade": ["runbooks/high-latency.md", "runbooks/upstream-timeouts.md", "PM-2025-018", "PM-2025-036", "PM-2026-015"],
+  "gateway.memory_leak": ["runbooks/memory-high.md", "runbooks/crash-looping.md", "PM-2025-027", "PM-2026-003"],
+  "payments.upstream_timeout": ["runbooks/payment-provider-outage.md", "runbooks/upstream-timeouts.md", "PM-2025-011", "PM-2025-033"],
+  "payments.buggy_deploy": ["PM-2026-018", "PM-2025-019", "runbooks/feature-flags.md", "runbooks/rollback-deploy.md"],
+  "orders.cache_stampede": ["runbooks/cache-hit-rate-low.md", "runbooks/redis-operations.md", "PM-2025-025", "PM-2026-021"]
+}

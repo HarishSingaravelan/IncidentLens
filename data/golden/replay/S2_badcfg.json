@@ -1,0 +1,365 @@
+{
+ "id": "S2_badcfg",
+ "scenario": "S2",
+ "label": "orders.bad_config_deploy",
+ "description": "orders deploy with wrong inventory port",
+ "decoys": [],
+ "captured_at": "2026-11-13T22:12:17.390835+00:00",
+ "incident_id": "4ed5455f-ad46-42c6-86f9-f14a98c582bb",
+ "live_top_label": "orders.bad_config_deploy",
+ "snapshot": {
+  "at": "2026-11-13T22:13:23.768415+00:00",
+  "alerts": [
+   {
+    "labels": {
+     "service": "gateway",
+     "severity": "critical",
+     "alertname": "HighErrorRate"
+    },
+    "service": "gateway",
+    "severity": "critical",
+    "alertname": "HighErrorRate",
+    "starts_at": "2026-11-13T22:12:54.075000+00:00",
+    "annotations": {
+     "runbook": "high-error-rate",
+     "summary": "gateway: 31.67% of requests failing",
+     "description": "More than 5% of HTTP requests to gateway returned 5xx over the last minute."
+    }
+   },
+   {
+    "labels": {
+     "service": "orders",
+     "severity": "critical",
+     "upstream": "inventory",
+     "alertname": "UpstreamConnectionErrors"
+    },
+    "service": "orders",
+    "severity": "critical",
+    "alertname": "UpstreamConnectionErrors",
+    "starts_at": "2026-11-13T22:12:57.064000+00:00",
+    "annotations": {
+     "runbook": "upstream-connection-errors",
+     "summary": "orders: cannot connect to inventory",
+     "description": "orders fails to open connections to inventory (4.923/s)."
+    }
+   },
+   {
+    "labels": {
+     "service": "gateway",
+     "severity": "critical",
+     "upstream": "orders",
+     "alertname": "UpstreamConnectionErrors"
+    },
+    "service": "gateway",
+    "severity": "critical",
+    "alertname": "UpstreamConnectionErrors",
+    "starts_at": "2026-11-13T22:12:57.064000+00:00",
+    "annotations": {
+     "runbook": "upstream-connection-errors",
+     "summary": "gateway: cannot connect to orders",
+     "description": "gateway fails to open connections to orders (271.6m/s)."
+    }
+   },
+   {
+    "labels": {
+     "service": "orders",
+     "severity": "critical",
+     "alertname": "HighErrorRate"
+    },
+    "service": "orders",
+    "severity": "critical",
+    "alertname": "HighErrorRate",
+    "starts_at": "2026-11-13T22:13:04.075000+00:00",
+    "annotations": {
+     "runbook": "high-error-rate",
+     "summary": "orders: 45.65% of requests failing",
+     "description": "More than 5% of HTTP requests to orders returned 5xx over the last minute."
+    }
+   }
+  ],
+  "errors": {},
+  "deploys": [
+   {
+    "author": "priya.n",
+    "git_sha": "4b6b9b90184cc8f77524d4e4cc2787dd40e5cc6e",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:29:40.026372+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "f798e53ae08a575dac391de69a889eb7c93c42b0",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:31:05.008215+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "priya.n",
+    "git_sha": "2da1939ea7c8cf47f7bc5227babd7ceebbe2cd79",
+    "message": "Add type hints to handlers",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:33:16.167217+00:00",
+    "diff_summary": "handlers/*.py: typing only, no behaviour change (+40 -38)"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "3d0e8775aa460923a75982fcda3e6fb1e0cbd8f6",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:44:33.247466+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "83d2e9c48d0622be5c515842f227df6278baff7d",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:49:59.186300+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "a3058cd65f5977a71ad63867c4436550d8511852",
+    "message": "Refactor metrics middleware labels",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:55:00.479522+00:00",
+    "diff_summary": "middleware.py: use route template instead of raw path (+12 -9)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "f68956e46d1bf145c2589d11bf4edeceda6fe2d6",
+    "message": "Tidy health check handler",
+    "service": "orders",
+    "deployed_at": "2026-11-13T21:00:30.439366+00:00",
+    "diff_summary": "app.py: healthz returns version (+3 -2)"
+   },
+   {
+    "author": "tom.b",
+    "git_sha": "ffb51370e737d69a9b701dcfebb1a56736686c97",
+    "message": "Increase log sampling for checkout path",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:07:19.430214+00:00",
+    "diff_summary": "config: SUCCESS_LOG_SAMPLE 0.05 -> 0.1"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "8f9151342cea8036476331dbaf5dca999884f88b",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:12:18.687791+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   }
+  ],
+  "metrics": [
+   {
+    "id": "M1",
+    "kind": "metric",
+    "meta": {
+     "metric": "5xx error ratio"
+    },
+    "text": "5xx error ratio: gateway=71%, orders=76%"
+   },
+   {
+    "id": "M2",
+    "kind": "metric",
+    "meta": {
+     "metric": "p95 latency"
+    },
+    "text": "p95 latency: gateway=0.02s, orders=0.02s"
+   },
+   {
+    "id": "M3",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate now"
+    },
+    "text": "request rate now: gateway=14.73/s, inventory=0.00/s, orders=14.15/s, payments=0.00/s"
+   },
+   {
+    "id": "M4",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate 15m earlier"
+    },
+    "text": "request rate 15m earlier: gateway=13.78/s, inventory=3.38/s, orders=13.87/s, payments=3.11/s"
+   },
+   {
+    "id": "M5",
+    "kind": "metric",
+    "meta": {
+     "metric": "DB pool in use"
+    },
+    "text": "DB pool in use: inventory=0%, orders=0%, payments=62%"
+   },
+   {
+    "id": "M6",
+    "kind": "metric",
+    "meta": {
+     "metric": "upstream errors"
+    },
+    "text": "upstream errors: orders->inventory(connect)=10.96/s, gateway->orders(http_5xx)=10.49/s"
+   },
+   {
+    "id": "M7",
+    "kind": "metric",
+    "meta": {
+     "metric": "cache hit ratio"
+    },
+    "text": "cache hit ratio: orders=34%"
+   },
+   {
+    "id": "M8",
+    "kind": "metric",
+    "meta": {
+     "metric": "resident memory"
+    },
+    "text": "resident memory: gateway=62MiB, inventory=59MiB, orders=65MiB, payments=61MiB"
+   },
+   {
+    "id": "M9",
+    "kind": "metric",
+    "meta": {
+     "metric": "process restarts (10m)"
+    },
+    "text": "process restarts (10m): gateway=1, orders=1"
+   }
+  ],
+  "version": 1,
+  "services": [
+   "gateway",
+   "orders"
+  ],
+  "started_at": "2026-11-13T22:12:54.075000+00:00",
+  "incident_id": "4ed5455f-ad46-42c6-86f9-f14a98c582bb",
+  "log_records": [
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 1630,
+    "service": "gateway"
+   },
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 1610,
+    "service": "orders"
+   },
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 957,
+    "service": "payments"
+   },
+   {
+    "msg": "slow query still running",
+    "error": null,
+    "level": "warning",
+    "_count": 13,
+    "service": "payments"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 27,
+    "service": "gateway"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 8,
+    "service": "inventory"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 25,
+    "service": "orders"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 14,
+    "service": "payments"
+   },
+   {
+    "msg": "cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed",
+    "level": "error",
+    "_count": 387,
+    "service": "orders"
+   },
+   {
+    "msg": "cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed",
+    "level": "error",
+    "_count": 266,
+    "service": "orders"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed",
+    "level": "error",
+    "_count": 13,
+    "service": "gateway"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known",
+    "level": "error",
+    "_count": 1,
+    "service": "gateway"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed",
+    "level": "error",
+    "_count": 5,
+    "service": "gateway"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/orders: [Errno -2] Name or service not known",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/orders: [Errno -2] Name or service not known",
+    "level": "error",
+    "_count": 1,
+    "service": "gateway"
+   },
+   {
+    "msg": "upstream orders returned 502 for GET http://orders:8000/catalog",
+    "error": "shop.common.UpstreamError: upstream orders returned 502 for GET http://orders:8000/catalog",
+    "level": "error",
+    "_count": 387,
+    "service": "gateway"
+   },
+   {
+    "msg": "upstream orders returned 502 for POST http://orders:8000/orders",
+    "error": "shop.common.UpstreamError: upstream orders returned 502 for POST http://orders:8000/orders",
+    "level": "error",
+    "_count": 1223,
+    "service": "gateway"
+   },
+   {
+    "msg": "upstream payments returned 500 for POST http://payments:8000/charge",
+    "error": "shop.common.UpstreamError: upstream payments returned 500 for POST http://payments:8000/charge",
+    "level": "error",
+    "_count": 957,
+    "service": "orders"
+   },
+   {
+    "msg": "QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00",
+    "error": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00",
+    "level": "error",
+    "_count": 957,
+    "service": "payments"
+   }
+  ]
+ }
+}

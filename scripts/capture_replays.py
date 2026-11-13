@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -77,14 +78,25 @@ def _env_admin() -> tuple[str, str]:
     sys.exit("no admin in BOOTSTRAP_USERS (.env)")
 
 
-def _req(method: str, url: str, body: Any = None, token: str | None = None) -> Any:
+def _req(method: str, url: str, body: Any = None, token: str | None = None, retry_s: float = 30) -> Any:
+    """HTTP with retries on connection errors: a service that was just redeployed (decoy
+    deploy right before the fault) needs a few seconds before it accepts requests."""
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method), timeout=30) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
+    deadline = time.time() + retry_s
+    while True:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method), timeout=30) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError:
+            raise  # a real HTTP answer (4xx/5xx): don't mask it
+        except OSError:
+            if time.time() > deadline:
+                raise
+            time.sleep(2)
 
 
 def login() -> str:
@@ -177,6 +189,8 @@ def main() -> None:
         try:
             if run_case(case, token):
                 done += 1
+        except Exception as e:  # one broken case must not end a 2-hour run
+            print(f"  FAILED {case.id}: {type(e).__name__}: {e}")
         finally:
             reset()
             time.sleep(RECOVERY_S)

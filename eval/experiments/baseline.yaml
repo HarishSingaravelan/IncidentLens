@@ -1,0 +1,22 @@
+# Baseline = the configuration production uses today (plan.md Phase 7).
+name: baseline
+description: >
+  Production configuration: hybrid retrieval (bge-small + BM25, RRF), max 2 chunks per document,
+  heading-aware chunking; analysis context uses the cross-encoder reranker; llama3.2:3b generates,
+  llama3 8B judges faithfulness.
+suites: [retrieval, replay]
+retrieval:
+  mode: hybrid
+  rerank: false
+  max_per_doc: 2
+analysis_retrieval:
+  mode: hybrid
+  k: 6
+  rerank: true
+  max_per_doc: 2
+llm:
+  provider: ollama
+  model: llama3.2:3b
+judge:
+  provider: ollama
+  model: llama3:latest

@@ -1,0 +1,332 @@
+{
+ "id": "S1_leak_04",
+ "scenario": "S1",
+ "label": "payments.db_pool_exhaustion",
+ "description": "connection leak (40%)",
+ "decoys": [],
+ "captured_at": "2026-11-13T21:57:04.613689+00:00",
+ "incident_id": "49cf9bfc-9b8d-4281-a0e9-424fdc4840d7",
+ "live_top_label": "payments.db_pool_exhaustion",
+ "snapshot": {
+  "at": "2026-11-13T21:58:11.700770+00:00",
+  "alerts": [
+   {
+    "labels": {
+     "service": "payments",
+     "severity": "critical",
+     "alertname": "DBPoolSaturated"
+    },
+    "service": "payments",
+    "severity": "critical",
+    "alertname": "DBPoolSaturated",
+    "starts_at": "2026-11-13T21:57:42.064000+00:00",
+    "annotations": {
+     "runbook": "db-pool-saturated",
+     "summary": "payments: DB pool 100% in use",
+     "description": "Almost every database connection of payments is checked out; new queries will queue and time out."
+    }
+   },
+   {
+    "labels": {
+     "service": "payments",
+     "severity": "warning",
+     "alertname": "HighLatencyP95"
+    },
+    "service": "payments",
+    "severity": "warning",
+    "alertname": "HighLatencyP95",
+    "starts_at": "2026-11-13T21:57:49.075000+00:00",
+    "annotations": {
+     "runbook": "high-latency",
+     "summary": "payments: p95 latency 2.927s",
+     "description": "95th percentile latency for payments is above 1s."
+    }
+   },
+   {
+    "labels": {
+     "service": "payments",
+     "severity": "critical",
+     "alertname": "HighErrorRate"
+    },
+    "service": "payments",
+    "severity": "critical",
+    "alertname": "HighErrorRate",
+    "starts_at": "2026-11-13T21:57:49.075000+00:00",
+    "annotations": {
+     "runbook": "high-error-rate",
+     "summary": "payments: 68.75% of requests failing",
+     "description": "More than 5% of HTTP requests to payments returned 5xx over the last minute."
+    }
+   },
+   {
+    "labels": {
+     "service": "orders",
+     "severity": "critical",
+     "alertname": "HighErrorRate"
+    },
+    "service": "orders",
+    "severity": "critical",
+    "alertname": "HighErrorRate",
+    "starts_at": "2026-11-13T21:57:54.075000+00:00",
+    "annotations": {
+     "runbook": "high-error-rate",
+     "summary": "orders: 18.19% of requests failing",
+     "description": "More than 5% of HTTP requests to orders returned 5xx over the last minute."
+    }
+   },
+   {
+    "labels": {
+     "service": "orders",
+     "severity": "warning",
+     "alertname": "HighLatencyP95"
+    },
+    "service": "orders",
+    "severity": "warning",
+    "alertname": "HighLatencyP95",
+    "starts_at": "2026-11-13T21:57:54.075000+00:00",
+    "annotations": {
+     "runbook": "high-latency",
+     "summary": "orders: p95 latency 2.725s",
+     "description": "95th percentile latency for orders is above 1s."
+    }
+   },
+   {
+    "labels": {
+     "service": "gateway",
+     "severity": "warning",
+     "alertname": "HighLatencyP95"
+    },
+    "service": "gateway",
+    "severity": "warning",
+    "alertname": "HighLatencyP95",
+    "starts_at": "2026-11-13T21:57:54.075000+00:00",
+    "annotations": {
+     "runbook": "high-latency",
+     "summary": "gateway: p95 latency 2.749s",
+     "description": "95th percentile latency for gateway is above 1s."
+    }
+   },
+   {
+    "labels": {
+     "service": "gateway",
+     "severity": "critical",
+     "alertname": "HighErrorRate"
+    },
+    "service": "gateway",
+    "severity": "critical",
+    "alertname": "HighErrorRate",
+    "starts_at": "2026-11-13T21:57:54.075000+00:00",
+    "annotations": {
+     "runbook": "high-error-rate",
+     "summary": "gateway: 19.9% of requests failing",
+     "description": "More than 5% of HTTP requests to gateway returned 5xx over the last minute."
+    }
+   }
+  ],
+  "errors": {},
+  "deploys": [
+   {
+    "author": "priya.n",
+    "git_sha": "4b6b9b90184cc8f77524d4e4cc2787dd40e5cc6e",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:29:40.026372+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "f798e53ae08a575dac391de69a889eb7c93c42b0",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:31:05.008215+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "priya.n",
+    "git_sha": "2da1939ea7c8cf47f7bc5227babd7ceebbe2cd79",
+    "message": "Add type hints to handlers",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:33:16.167217+00:00",
+    "diff_summary": "handlers/*.py: typing only, no behaviour change (+40 -38)"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "3d0e8775aa460923a75982fcda3e6fb1e0cbd8f6",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:44:33.247466+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "83d2e9c48d0622be5c515842f227df6278baff7d",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:49:59.186300+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "a3058cd65f5977a71ad63867c4436550d8511852",
+    "message": "Refactor metrics middleware labels",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:55:00.479522+00:00",
+    "diff_summary": "middleware.py: use route template instead of raw path (+12 -9)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "f68956e46d1bf145c2589d11bf4edeceda6fe2d6",
+    "message": "Tidy health check handler",
+    "service": "orders",
+    "deployed_at": "2026-11-13T21:00:30.439366+00:00",
+    "diff_summary": "app.py: healthz returns version (+3 -2)"
+   }
+  ],
+  "metrics": [
+   {
+    "id": "M1",
+    "kind": "metric",
+    "meta": {
+     "metric": "5xx error ratio"
+    },
+    "text": "5xx error ratio: gateway=23%, inventory=0%, orders=23%, payments=100%"
+   },
+   {
+    "id": "M2",
+    "kind": "metric",
+    "meta": {
+     "metric": "p95 latency"
+    },
+    "text": "p95 latency: gateway=2.78s, inventory=0.39s, orders=2.78s, payments=2.95s"
+   },
+   {
+    "id": "M3",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate now"
+    },
+    "text": "request rate now: gateway=13.87/s, inventory=3.27/s, orders=13.78/s, payments=3.31/s"
+   },
+   {
+    "id": "M4",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate 15m earlier"
+    },
+    "text": "request rate 15m earlier: gateway=14.60/s, inventory=3.95/s, orders=14.31/s, payments=3.75/s"
+   },
+   {
+    "id": "M5",
+    "kind": "metric",
+    "meta": {
+     "metric": "DB pool in use"
+    },
+    "text": "DB pool in use: inventory=0%, orders=0%, payments=100%"
+   },
+   {
+    "id": "M6",
+    "kind": "metric",
+    "meta": {
+     "metric": "upstream errors"
+    },
+    "text": "upstream errors: gateway->orders(http_5xx)=3.18/s, orders->payments(http_5xx)=3.11/s"
+   },
+   {
+    "id": "M7",
+    "kind": "metric",
+    "meta": {
+     "metric": "cache hit ratio"
+    },
+    "text": "cache hit ratio: orders=98%"
+   },
+   {
+    "id": "M8",
+    "kind": "metric",
+    "meta": {
+     "metric": "resident memory"
+    },
+    "text": "resident memory: gateway=62MiB, inventory=59MiB, orders=66MiB, payments=61MiB"
+   }
+  ],
+  "version": 1,
+  "services": [
+   "payments",
+   "gateway",
+   "orders"
+  ],
+  "started_at": "2026-11-13T21:57:42.064000+00:00",
+  "incident_id": "49cf9bfc-9b8d-4281-a0e9-424fdc4840d7",
+  "log_records": [
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 199,
+    "service": "gateway"
+   },
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 199,
+    "service": "orders"
+   },
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 199,
+    "service": "payments"
+   },
+   {
+    "msg": "slow query still running",
+    "error": null,
+    "level": "warning",
+    "_count": 8,
+    "service": "payments"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 1,
+    "service": "gateway"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 1,
+    "service": "inventory"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 1,
+    "service": "orders"
+   },
+   {
+    "msg": "upstream orders returned 502 for POST http://orders:8000/orders",
+    "error": "shop.common.UpstreamError: upstream orders returned 502 for POST http://orders:8000/orders",
+    "level": "error",
+    "_count": 199,
+    "service": "gateway"
+   },
+   {
+    "msg": "upstream payments returned 500 for POST http://payments:8000/charge",
+    "error": "shop.common.UpstreamError: upstream payments returned 500 for POST http://payments:8000/charge",
+    "level": "error",
+    "_count": 199,
+    "service": "orders"
+   },
+   {
+    "msg": "QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00",
+    "error": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00",
+    "level": "error",
+    "_count": 199,
+    "service": "payments"
+   }
+  ]
+ }
+}

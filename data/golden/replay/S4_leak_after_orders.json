@@ -1,0 +1,329 @@
+{
+ "id": "S4_leak_after_orders",
+ "scenario": "S4",
+ "label": "gateway.memory_leak",
+ "description": "leaky gateway deploy after an orders deploy",
+ "decoys": [
+  "orders"
+ ],
+ "captured_at": "2026-11-13T22:51:03.288118+00:00",
+ "incident_id": "4e4ad61e-c829-4efa-b52c-ff0ab7a48f8a",
+ "live_top_label": "gateway.memory_leak",
+ "snapshot": {
+  "at": "2026-11-13T22:53:11.520097+00:00",
+  "alerts": [
+   {
+    "labels": {
+     "job": "shop",
+     "service": "gateway",
+     "instance": "gateway:8000",
+     "severity": "warning",
+     "alertname": "MemoryHigh"
+    },
+    "service": "gateway",
+    "severity": "warning",
+    "alertname": "MemoryHigh",
+    "starts_at": "2026-11-13T22:52:37.064000+00:00",
+    "annotations": {
+     "runbook": "memory-high",
+     "summary": "gateway: RSS 207.8MiB",
+     "description": "gateway resident memory is above 180MiB (container limit 256MiB)."
+    }
+   }
+  ],
+  "errors": {},
+  "deploys": [
+   {
+    "author": "priya.n",
+    "git_sha": "4b6b9b90184cc8f77524d4e4cc2787dd40e5cc6e",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:29:40.026372+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "f798e53ae08a575dac391de69a889eb7c93c42b0",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:31:05.008215+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "priya.n",
+    "git_sha": "2da1939ea7c8cf47f7bc5227babd7ceebbe2cd79",
+    "message": "Add type hints to handlers",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:33:16.167217+00:00",
+    "diff_summary": "handlers/*.py: typing only, no behaviour change (+40 -38)"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "3d0e8775aa460923a75982fcda3e6fb1e0cbd8f6",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:44:33.247466+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "83d2e9c48d0622be5c515842f227df6278baff7d",
+    "message": "Add request_id to error response bodies",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:49:59.186300+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "a3058cd65f5977a71ad63867c4436550d8511852",
+    "message": "Refactor metrics middleware labels",
+    "service": "orders",
+    "deployed_at": "2026-11-13T20:55:00.479522+00:00",
+    "diff_summary": "middleware.py: use route template instead of raw path (+12 -9)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "f68956e46d1bf145c2589d11bf4edeceda6fe2d6",
+    "message": "Tidy health check handler",
+    "service": "orders",
+    "deployed_at": "2026-11-13T21:00:30.439366+00:00",
+    "diff_summary": "app.py: healthz returns version (+3 -2)"
+   },
+   {
+    "author": "tom.b",
+    "git_sha": "ffb51370e737d69a9b701dcfebb1a56736686c97",
+    "message": "Increase log sampling for checkout path",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:07:19.430214+00:00",
+    "diff_summary": "config: SUCCESS_LOG_SAMPLE 0.05 -> 0.1"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "8f9151342cea8036476331dbaf5dca999884f88b",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:12:18.687791+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "marcus.w",
+    "git_sha": "b65ecf28d3a23c06268d0a7bf8a28db79e86af03",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:14:48.571674+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "diego.m",
+    "git_sha": "cc5d561cfbe9a6bcb1a7e7e735ef019dca1e439c",
+    "message": "Add request_id to error response bodies",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:17:39.913305+00:00",
+    "diff_summary": "common/errors.py: include request_id in JSON error payload (+6 -1)"
+   },
+   {
+    "author": "tom.b",
+    "git_sha": "dd41a4a9df2ceefce729549e9bbbbd127cd80281",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:17:40.952475+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "7c81e2a2daee9685b09cfaa2ad2af63f5dfcdb1d",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:20:09.977104+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "tom.b",
+    "git_sha": "8a1cbda97332744e306cbf41ca0ac51826dc016c",
+    "message": "Increase log sampling for checkout path",
+    "service": "payments",
+    "deployed_at": "2026-11-13T22:23:01.774466+00:00",
+    "diff_summary": "config: SUCCESS_LOG_SAMPLE 0.05 -> 0.1"
+   },
+   {
+    "author": "tom.b",
+    "git_sha": "f9cc3baca83b63e6de35e7f0221083fe92c15ced",
+    "message": "Align upstream ports with new platform defaults",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:23:02.764756+00:00",
+    "diff_summary": "config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+   },
+   {
+    "author": "lena.k",
+    "git_sha": "ca7f57f3ab80fc2c03598d07afc3c0831cfbdf65",
+    "message": "Revert previous deploy",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:25:31.263082+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "462c1b95072ce46770556a65d4a633bc7f67d4d5",
+    "message": "Add type hints to handlers",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:38:32.742299+00:00",
+    "diff_summary": "handlers/*.py: typing only, no behaviour change (+40 -38)"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "eb6b8b7961af211e5fdf2ee710ad96f9730b2180",
+    "message": "Memoise rendered product catalogue per session",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:43:33.006166+00:00",
+    "diff_summary": "gateway/products.py: add in-process _response_cache dict keyed by session; flag FEATURE_RESPONSE_CACHE=true (+22 -1)"
+   },
+   {
+    "author": "marcus.w",
+    "git_sha": "2ffcfec3da31cc31c1860ff08bd6be16af7e98b7",
+    "message": "Revert previous deploy",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:46:02.969300+00:00",
+    "diff_summary": "revert: restore previous config and flags"
+   },
+   {
+    "author": "aisha.r",
+    "git_sha": "b53c1dd93b7c878da560938690faffe717dfee95",
+    "message": "Tidy health check handler",
+    "service": "orders",
+    "deployed_at": "2026-11-13T22:51:04.307541+00:00",
+    "diff_summary": "app.py: healthz returns version (+3 -2)"
+   },
+   {
+    "author": "marcus.w",
+    "git_sha": "5e56bdaedd0014c116f06436ae4043d9ddbc20da",
+    "message": "Memoise rendered product catalogue per session",
+    "service": "gateway",
+    "deployed_at": "2026-11-13T22:51:06.043863+00:00",
+    "diff_summary": "gateway/products.py: add in-process _response_cache dict keyed by session; flag FEATURE_RESPONSE_CACHE=true (+22 -1)"
+   }
+  ],
+  "metrics": [
+   {
+    "id": "M1",
+    "kind": "metric",
+    "meta": {
+     "metric": "5xx error ratio"
+    },
+    "text": "5xx error ratio: inventory=0%"
+   },
+   {
+    "id": "M2",
+    "kind": "metric",
+    "meta": {
+     "metric": "p95 latency"
+    },
+    "text": "p95 latency: gateway=0.23s, inventory=0.27s, orders=0.23s, payments=0.24s"
+   },
+   {
+    "id": "M3",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate now"
+    },
+    "text": "request rate now: gateway=12.91/s, inventory=3.91/s, orders=14.00/s, payments=3.65/s"
+   },
+   {
+    "id": "M4",
+    "kind": "metric",
+    "meta": {
+     "metric": "request rate 15m earlier"
+    },
+    "text": "request rate 15m earlier: gateway=14.06/s, inventory=3.40/s, orders=14.07/s, payments=3.29/s"
+   },
+   {
+    "id": "M5",
+    "kind": "metric",
+    "meta": {
+     "metric": "DB pool in use"
+    },
+    "text": "DB pool in use: inventory=0%, orders=0%, payments=12%"
+   },
+   {
+    "id": "M6",
+    "kind": "metric",
+    "meta": {
+     "metric": "cache hit ratio"
+    },
+    "text": "cache hit ratio: orders=98%"
+   },
+   {
+    "id": "M7",
+    "kind": "metric",
+    "meta": {
+     "metric": "resident memory"
+    },
+    "text": "resident memory: gateway=66MiB, inventory=62MiB, orders=64MiB, payments=58MiB"
+   },
+   {
+    "id": "M8",
+    "kind": "metric",
+    "meta": {
+     "metric": "process restarts (10m)"
+    },
+    "text": "process restarts (10m): gateway=5, orders=1"
+   }
+  ],
+  "version": 1,
+  "services": [
+   "gateway"
+  ],
+  "started_at": "2026-11-13T22:52:37.064000+00:00",
+  "incident_id": "4e4ad61e-c829-4efa-b52c-ff0ab7a48f8a",
+  "log_records": [
+   {
+    "msg": "request failed",
+    "error": null,
+    "level": "error",
+    "_count": 11,
+    "service": "gateway"
+   },
+   {
+    "msg": "memory usage high",
+    "error": null,
+    "level": "warning",
+    "_count": 10,
+    "service": "gateway"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 6,
+    "service": "gateway"
+   },
+   {
+    "msg": "slow request",
+    "error": null,
+    "level": "warning",
+    "_count": 3,
+    "service": "orders"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed",
+    "level": "error",
+    "_count": 6,
+    "service": "gateway"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known",
+    "level": "error",
+    "_count": 2,
+    "service": "gateway"
+   },
+   {
+    "msg": "cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed",
+    "error": "shop.common.UpstreamError: cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed",
+    "level": "error",
+    "_count": 3,
+    "service": "gateway"
+   }
+  ]
+ }
+}

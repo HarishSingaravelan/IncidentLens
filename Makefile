@@ -14,7 +14,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -72,6 +72,16 @@ kb-public: ## download public postmortems into data/postmortems/public
 seed: ## ingest the knowledge base (downloads public postmortems first if missing)
 	@ls data/postmortems/public/PUB-*.md >/dev/null 2>&1 || python scripts/import_public_postmortems.py
 	$(COMPOSE) exec -T worker python -m app.ingest.cli
+
+# ---------- evaluation ----------
+# runs on the host against the local stack (Postgres :5433, Redis, Ollama on localhost)
+EVAL_ENV := POSTGRES_HOST=localhost POSTGRES_PORT=5433 REDIS_URL=redis://localhost:6379/0             OLLAMA_BASE_URL=http://localhost:11434 MODEL_CACHE_DIR=../.models DATA_DIR=../data
+
+eval: ## run an experiment (make eval CONFIG=eval/experiments/baseline.yaml [SUITE=retrieval|replay])
+	cd $(BACKEND) && $(EVAL_ENV) $(BIN)/python -m app.evaluation.run --config ../$(or $(CONFIG),eval/experiments/baseline.yaml) $(if $(SUITE),--suite $(SUITE))
+
+capture-replays: ## record replay eval cases from live scenario runs (~2 h)
+	python scripts/capture_replays.py
 
 # ---------- database ----------
 migrate: ## apply migrations

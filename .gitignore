@@ -36,3 +36,6 @@ victim/.runs/
 # public postmortems are downloaded at setup (source has no license): make kb-public
 data/postmortems/public/*.md
 !data/postmortems/public/README.md
+
+# local model cache for host-side evals
+.models/
