@@ -140,7 +140,7 @@ async def analyze_incident(
     llm: LLMResponse | None = None
     llm_error: str | None = None
     cache_info: dict[str, Any] = {"hit": False}
-    cache_service = services[0] if services else "unknown"
+    cache_service = ctx.primary_service or (services[0] if services else "unknown")
     cached, similarity = await semcache.lookup(cache_service, ctx)
     cache_info["similarity"] = similarity
     if cached is not None:
@@ -179,6 +179,7 @@ async def analyze_incident(
         "prompt_version": PROMPT_VERSION,
         "analysed_at": at.isoformat(),
         "retrieval_query": ctx.retrieval_query,
+        "primary_service": ctx.primary_service,
         "evidence": _evidence_json(ctx),
         "collector_errors": ctx.errors,
         "timings_ms": {**ctx.timings_ms, "total": latency_ms},

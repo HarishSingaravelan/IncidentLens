@@ -26,7 +26,7 @@ from app.retrieval.engine import retrieve
 from app.retrieval.query_builder import AlertContext, build_query
 from app.retrieval.signatures import Signature, mine_signatures
 from app.retrieval.temporal import score_deploys
-from app.retrieval.topology import get_topology
+from app.retrieval.topology import Topology, get_topology
 from app.retrieval.types import Filters, RetrievalConfig
 
 log = structlog.get_logger()
@@ -56,6 +56,7 @@ class IncidentContext:
     knowledge: list[Evidence] = field(default_factory=list)
     signatures: list[Signature] = field(default_factory=list)
     retrieval_query: str = ""
+    primary_service: str | None = None
     errors: dict[str, str] = field(default_factory=dict)
     timings_ms: dict[str, float] = field(default_factory=dict)
 
@@ -310,6 +311,23 @@ async def collect_knowledge(
 # ---------------------------------------------------------------- orchestration
 
 
+def choose_primary(alerts: list[Alert], topo: Topology) -> Alert:
+    """The alert that best represents the ORIGIN: the deepest failing service (the one the
+    other alerting services depend on), then critical before warning, then earliest.
+
+    Not simply the first alert: a transient symptom on a caller can fire first (e.g. a
+    restart during an unrelated deploy) and would steer retrieval and deploy scoring wrong.
+    """
+    services = {a.service for a in alerts if a.service}
+
+    def depth(a: Alert) -> int:
+        if not a.service:
+            return 0
+        return sum(1 for s in services if s != a.service and topo.depends_on(s, a.service))
+
+    return min(alerts, key=lambda a: (-depth(a), 0 if a.severity == "critical" else 1, a.starts_at))
+
+
 async def gather_context(
     incident_id: str,
     alerts: list[Alert],
@@ -318,10 +336,11 @@ async def gather_context(
     at: datetime,
     client: httpx.AsyncClient,
 ) -> IncidentContext:
+    topo = get_topology()
     ctx = IncidentContext(incident_id, services, started_at, at)
     ctx.alerts = alert_evidence(alerts)
-    primary = min(alerts, key=lambda a: a.starts_at)
-    topo = get_topology()
+    primary = choose_primary(alerts, topo)
+    ctx.primary_service = primary.service
     log_services = sorted(
         {s for svc in services for s in {svc, *topo.upstreams(svc)}} - topo.external
     )

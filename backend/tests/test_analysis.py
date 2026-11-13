@@ -328,3 +328,32 @@ async def test_semantic_cache_reuses_analysis_for_repeat_failure(
     assert hyps[0].cause_label == "payments.db_pool_exhaustion"
     # citations remapped by identity: same log template, same deploy sha (still in the 24h lookback)
     assert {e["id"] for e in hyps[0].evidence} == {"L1", "D1"}
+
+
+def test_primary_alert_is_the_deepest_failing_service() -> None:
+    """Regression (live S8): a transient gateway connection blip fired first during an
+    unrelated deploy; the payments/provider failure underneath is the origin."""
+    from app.analysis.context import choose_primary
+    from app.models import Alert
+
+    def a(name: str, svc: str, sec: int, sev: str = "critical") -> Alert:
+        return Alert(
+            alertname=name,
+            service=svc,
+            severity=sev,
+            starts_at=T0 + timedelta(seconds=sec),
+            labels={},
+            annotations={},
+            fingerprint=name + svc,
+            status="firing",
+        )
+
+    alerts = [
+        a("UpstreamConnectionErrors", "gateway", 0),
+        a("HighLatencyP95", "payments", 5, "warning"),
+        a("UpstreamTimeouts", "payments", 7, "warning"),
+        a("HighErrorRate", "payments", 7),
+        a("HighErrorRate", "orders", 12),
+    ]
+    p = choose_primary(alerts, get_topology())
+    assert (p.alertname, p.service) == ("HighErrorRate", "payments")  # deepest, then critical

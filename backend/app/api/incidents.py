@@ -219,6 +219,7 @@ async def get_incident(incident_id: uuid.UUID, session: Session) -> IncidentDeta
                 "prompt_version",
                 "analysed_at",
                 "retrieval_query",
+                "primary_service",
                 "timings_ms",
                 "citations",
                 "collector_errors",
