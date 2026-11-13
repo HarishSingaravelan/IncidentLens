@@ -94,3 +94,55 @@ async def test_wrong_feedback_evicts_cached_answer(analysed: str, client: AsyncC
     assert r.status_code == 201
     left = [_json.loads(x)["incident_id"] for x in await redis.lrange(_key("payments"), 0, -1)]
     assert analysed not in left
+
+
+async def test_timeline(
+    analysed: str, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api import incidents as incidents_api
+
+    def prom(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/v1/query_range"
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "result": [
+                        {
+                            "metric": {"service": "payments"},
+                            "values": [[1, "0"], [2, "3.5"], [3, "NaN"]],
+                        },
+                    ]
+                }
+            },
+        )
+
+    monkeypatch.setattr(
+        incidents_api,
+        "timeline_http",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(prom)),
+    )
+    t = (await client.get(f"/api/incidents/{analysed}/timeline")).json()
+    assert t["series"] == [
+        {"service": "payments", "points": [[1.0, 0.0], [2.0, 3.5]]}
+    ]  # NaN dropped
+    assert t["alerts"][0]["alertname"] == "DBPoolSaturated"
+    assert t["deploys"][0]["message"] == "Add partial refunds"
+    assert t["error"] is None
+
+
+async def test_timeline_survives_prometheus_down(
+    analysed: str, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api import incidents as incidents_api
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(
+        incidents_api,
+        "timeline_http",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(down)),
+    )
+    t = (await client.get(f"/api/incidents/{analysed}/timeline")).json()
+    assert t["series"] == [] and t["error"].startswith("metrics unavailable") and t["alerts"]

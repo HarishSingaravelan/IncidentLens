@@ -4,9 +4,10 @@ import json
 import re
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -17,10 +18,11 @@ from sqlalchemy.orm import selectinload
 from app.analysis import cache as semcache
 from app.analysis import events
 from app.auth.deps import Responder, Viewer
+from app.config import get_settings
 from app.db import get_session
 from app.llm.gateway import get_gateway
 from app.llm.types import AllProvidersFailed, LLMRequest
-from app.models import Feedback, Hypothesis, Incident
+from app.models import Deploy, Feedback, Hypothesis, Incident
 from app.queue import get_queue
 from app.redis_client import redis
 from app.retrieval.engine import retrieve
@@ -105,6 +107,30 @@ class FeedbackIn(BaseModel):
     verdict: Literal["correct", "wrong", "partial"]
     hypothesis_id: uuid.UUID | None = None
     note: str | None = Field(None, max_length=2000)
+
+
+class SeriesOut(BaseModel):
+    service: str
+    points: list[tuple[float, float]]  # (unix seconds, 5xx per second)
+
+
+class TimelineDeploy(BaseModel):
+    service: str
+    git_sha: str
+    message: str
+    author: str
+    deployed_at: datetime
+
+
+class TimelineOut(BaseModel):
+    start: datetime
+    end: datetime
+    step_s: int
+    metric: str
+    series: list[SeriesOut]
+    alerts: list[AlertBrief]
+    deploys: list[TimelineDeploy]
+    error: str | None = None
 
 
 class AskIn(BaseModel):
@@ -240,6 +266,82 @@ async def get_incident(incident_id: uuid.UUID, session: Session, _: Viewer) -> I
             )
             for f in fb
         ],
+    )
+
+
+TIMELINE_PROMQL = 'sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))'
+TIMELINE_BEFORE = timedelta(minutes=15)
+TIMELINE_MAX = timedelta(minutes=60)
+
+
+def timeline_http() -> httpx.AsyncClient:  # seam for tests
+    return httpx.AsyncClient(timeout=5)
+
+
+@router.get("/{incident_id}/timeline", response_model=TimelineOut)
+async def incident_timeline(incident_id: uuid.UUID, session: Session, _: Viewer) -> TimelineOut:
+    """Errors/s per service across the incident window, plus alert and deploy markers."""
+    inc = await _load(session, incident_id)
+    now = datetime.now(UTC)
+    start = inc.started_at - TIMELINE_BEFORE
+    end = min(now, (inc.resolved_at or now) + timedelta(minutes=5), inc.started_at + TIMELINE_MAX)
+    end = max(end, inc.started_at + timedelta(minutes=5))
+    step = max(15, int((end - start).total_seconds() / 150))
+
+    deploys = (
+        await session.scalars(
+            select(Deploy)
+            .where(Deploy.deployed_at >= start, Deploy.deployed_at <= end)
+            .order_by(Deploy.deployed_at)
+        )
+    ).all()
+    series: list[SeriesOut] = []
+    error = None
+    try:
+        async with timeline_http() as http:
+            r = await http.get(
+                f"{get_settings().prometheus_url}/api/v1/query_range",
+                params={
+                    "query": TIMELINE_PROMQL,
+                    "start": start.timestamp(),
+                    "end": end.timestamp(),
+                    "step": step,
+                },
+            )
+            r.raise_for_status()
+        for s in r.json()["data"]["result"]:
+            pts = [(float(t), float(v)) for t, v in s["values"] if v not in ("NaN", "+Inf")]
+            series.append(SeriesOut(service=s["metric"].get("service", "?"), points=pts))
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        error = f"metrics unavailable: {type(e).__name__}"  # markers still render
+    return TimelineOut(
+        start=start,
+        end=end,
+        step_s=step,
+        metric="5xx responses per second",
+        series=sorted(series, key=lambda s: s.service),
+        alerts=[
+            AlertBrief(
+                alertname=a.alertname,
+                service=a.service,
+                severity=a.severity,
+                status=a.status,
+                starts_at=a.starts_at,
+                summary=a.annotations.get("summary"),
+            )
+            for a in inc.alerts
+        ],
+        deploys=[
+            TimelineDeploy(
+                service=d.service,
+                git_sha=d.git_sha,
+                message=d.message,
+                author=d.author,
+                deployed_at=d.deployed_at,
+            )
+            for d in deploys
+        ],
+        error=error,
     )
 
 
