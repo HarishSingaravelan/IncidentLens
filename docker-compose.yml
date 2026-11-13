@@ -106,6 +106,16 @@ services:
       retries: 3
     restart: unless-stopped
 
+  frontend:
+    build: ./frontend
+    labels:
+      - traefik.enable=true
+      # catch-all; /api wins because Traefik prioritises longer rules
+      - traefik.http.routers.frontend.rule=PathPrefix(`/`)
+      - traefik.http.routers.frontend.entrypoints=web
+      - traefik.http.services.frontend.loadbalancer.server.port=80
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:
