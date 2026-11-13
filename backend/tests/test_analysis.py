@@ -73,6 +73,12 @@ def test_validate_citations_drops_hallucinated_ids_and_penalises() -> None:
     }
 
 
+def test_duplicate_hypotheses_are_dropped() -> None:
+    out = AnalysisOut(summary="s", hypotheses=[hyp(), hyp(cause="C "), hyp(category="memory_leak")])
+    hyps, _ = analyzer.validate_citations(out, ctx_with("L1"))
+    assert [h.category for h in hyps] == ["db_pool_exhaustion", "memory_leak"]
+
+
 def test_prompt_contains_evidence_rules_and_graph() -> None:
     ctx = ctx_with("L1")
     ctx.errors = {"metrics": "timeout"}

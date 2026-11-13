@@ -37,7 +37,12 @@ def validate_citations(
     cited = invalid = 0
     uncited: list[int] = []
     hyps: list[HypothesisOut] = []
+    seen: set[tuple[str, str, str]] = set()
     for h in out.hypotheses:
+        key = (h.origin_service, h.category, h.cause.strip().lower())
+        if key in seen:  # small models sometimes repeat a hypothesis verbatim
+            continue
+        seen.add(key)
         unique = list(dict.fromkeys(h.evidence_ids))  # a repeated id is not a bad citation
         valid = [i for i in unique if i in known]
         cited += len(unique)
