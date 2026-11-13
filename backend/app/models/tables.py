@@ -186,6 +186,15 @@ class EvalRun(TimestampMixin, Base):
     metrics: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(256))
+    role: Mapped[str] = mapped_column(String(16))  # viewer | responder | admin
+
+
 class LLMCall(TimestampMixin, Base):
     __tablename__ = "llm_calls"
     __table_args__ = (Index("ix_llm_calls_provider_created", "provider", "created_at"),)

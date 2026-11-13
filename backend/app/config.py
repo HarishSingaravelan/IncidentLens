@@ -43,6 +43,18 @@ class Settings(BaseSettings):
     mock_llm_error_rate: float = 0.0
     mock_llm_rate_limit_rate: float = 0.0
 
+    # ---- auth ----
+    auth_enabled: bool = True
+    jwt_secret: str = (
+        "dev-insecure-change-me-0123456789abcdef"  # set a real secret outside local dev
+    )
+    jwt_ttl_min: int = 720
+    # "user:password:role,..." created at startup if missing (role: viewer|responder|admin)
+    bootstrap_users: str = ""
+    # shared key for machine endpoints (Alertmanager webhook, deploy pipeline); empty = open
+    ingest_api_key: str = ""
+    login_attempts_per_min: int = 10
+
     # ---- incidents / analysis ----
     loki_url: str = "http://loki:3100"
     prometheus_url: str = "http://prometheus:9090"

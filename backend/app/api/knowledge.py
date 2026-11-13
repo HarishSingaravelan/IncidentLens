@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.deps import Admin, Viewer
 from app.config import get_settings
 from app.db import get_session
 from app.models import Chunk, Document
@@ -93,6 +94,7 @@ def _hit(h: ScoredChunk) -> SearchHit:
 
 @router.get("/documents", response_model=list[DocumentOut])
 async def list_documents(
+    _: Viewer,
     session: Session,
     source_type: str | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
@@ -125,7 +127,7 @@ async def list_documents(
 
 
 @router.post("/documents", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
-async def upload_document(file: UploadFile, kind: str = "runbook") -> JobOut:
+async def upload_document(_: Admin, file: UploadFile, kind: str = "runbook") -> JobOut:
     """Save a markdown file into the knowledge base and enqueue its ingestion."""
     if kind not in UPLOAD_KINDS:
         raise HTTPException(422, f"kind must be one of {sorted(UPLOAD_KINDS)}")
@@ -150,7 +152,7 @@ async def upload_document(file: UploadFile, kind: str = "runbook") -> JobOut:
 
 
 @router.post("/ingest/reindex", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
-async def reindex() -> JobOut:
+async def reindex(_: Admin) -> JobOut:
     """Re-scan the whole knowledge base. Unchanged files are skipped (content hash)."""
     root = Path(get_settings().data_dir)
     job = await (await get_queue()).enqueue_job(
@@ -161,7 +163,7 @@ async def reindex() -> JobOut:
 
 
 @router.get("/ingest/jobs/{job_id}", response_model=JobOut)
-async def job_status(job_id: str) -> JobOut:
+async def job_status(job_id: str, _: Viewer) -> JobOut:
     job = Job(job_id, await get_queue())
     state = await job.status()
     if state == JobStatus.not_found:
@@ -175,6 +177,7 @@ async def job_status(job_id: str) -> JobOut:
 
 @router.get("/search", response_model=SearchResponse)
 async def search(
+    _: Viewer,
     session: Session,
     q: Annotated[str, Query(min_length=2, max_length=2000)],
     mode: Literal["dense", "sparse", "hybrid"] = "hybrid",
@@ -196,7 +199,7 @@ async def search(
 
 
 @router.post("/search/alert", response_model=AlertSearchResponse)
-async def search_for_alert(body: AlertSearchIn, session: Session) -> AlertSearchResponse:
+async def search_for_alert(body: AlertSearchIn, session: Session, _: Viewer) -> AlertSearchResponse:
     """Build the retrieval query the copilot would use for this alert, then search.
     `starts_at` becomes the point-in-time filter, so replays can't see later postmortems."""
     signatures = mine_signatures(body.logs)

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.deps import MachineKey, Viewer
 from app.config import get_settings
 from app.db import get_session
 from app.incidents.intake import ingest_alerts
@@ -31,7 +32,9 @@ async def enqueue_analysis(incident_id: str, defer_s: int) -> None:
     status_code=status.HTTP_202_ACCEPTED,
     response_model=WebhookAccepted,
 )
-async def alertmanager_webhook(payload: AlertmanagerWebhook, session: Session) -> WebhookAccepted:
+async def alertmanager_webhook(
+    payload: AlertmanagerWebhook, session: Session, _: MachineKey
+) -> WebhookAccepted:
     """Fast and idempotent: Alertmanager retries on failure and repeats firing alerts.
     Correlation happens here; analysis is queued (deferred so sibling alerts can join)."""
     result = await ingest_alerts(session, payload.alerts)
@@ -51,6 +54,7 @@ async def alertmanager_webhook(payload: AlertmanagerWebhook, session: Session) -
 
 @router.get("/alerts", response_model=list[AlertOut])
 async def list_alerts(
+    _: Viewer,
     session: Session,
     status_: Annotated[str | None, Query(alias="status")] = None,
     service: str | None = None,

@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from app.analysis import cache as semcache
 from app.analysis import events
+from app.auth.deps import Responder, Viewer
 from app.db import get_session
 from app.llm.gateway import get_gateway
 from app.llm.types import AllProvidersFailed, LLMRequest
@@ -104,7 +105,6 @@ class FeedbackIn(BaseModel):
     verdict: Literal["correct", "wrong", "partial"]
     hypothesis_id: uuid.UUID | None = None
     note: str | None = Field(None, max_length=2000)
-    user: str = Field("anonymous", max_length=128)
 
 
 class AskIn(BaseModel):
@@ -158,6 +158,7 @@ async def _load(session: AsyncSession, incident_id: uuid.UUID) -> Incident:
 
 @router.get("", response_model=list[IncidentSummary])
 async def list_incidents(
+    _: Viewer,
     session: Session,
     status_: Annotated[str | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -174,7 +175,7 @@ async def list_incidents(
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail)
-async def get_incident(incident_id: uuid.UUID, session: Session) -> IncidentDetail:
+async def get_incident(incident_id: uuid.UUID, session: Session, _: Viewer) -> IncidentDetail:
     inc = await _load(session, incident_id)
     analysis = inc.analysis or {}
     evidence = [EvidenceOut(**e) for e in analysis.get("evidence", [])]
@@ -243,7 +244,7 @@ async def get_incident(incident_id: uuid.UUID, session: Session) -> IncidentDeta
 
 
 @router.get("/{incident_id}/events")
-async def incident_events(incident_id: uuid.UUID, request: Request) -> StreamingResponse:
+async def incident_events(incident_id: uuid.UUID, request: Request, _: Viewer) -> StreamingResponse:
     """Server-Sent Events: replay progress so far, then stream live until analysis is done."""
     iid = str(incident_id)
 
@@ -281,7 +282,7 @@ async def incident_events(incident_id: uuid.UUID, request: Request) -> Streaming
 
 
 @router.post("/{incident_id}/reanalyze", status_code=status.HTTP_202_ACCEPTED)
-async def reanalyze(incident_id: uuid.UUID, session: Session) -> dict[str, str]:
+async def reanalyze(incident_id: uuid.UUID, session: Session, _: Responder) -> dict[str, str]:
     inc = await _load(session, incident_id)
     inc.status = "analyzing"
     await session.commit()
@@ -294,7 +295,9 @@ async def reanalyze(incident_id: uuid.UUID, session: Session) -> dict[str, str]:
 
 
 @router.post("/{incident_id}/feedback", response_model=FeedbackOut, status_code=201)
-async def give_feedback(incident_id: uuid.UUID, body: FeedbackIn, session: Session) -> FeedbackOut:
+async def give_feedback(
+    incident_id: uuid.UUID, body: FeedbackIn, session: Session, user: Responder
+) -> FeedbackOut:
     inc = await _load(session, incident_id)
     hyp = None
     if body.hypothesis_id:
@@ -306,7 +309,7 @@ async def give_feedback(incident_id: uuid.UUID, body: FeedbackIn, session: Sessi
         hypothesis_id=body.hypothesis_id,
         verdict=body.verdict,
         note=body.note,
-        user=body.user,
+        user=user.username,  # from the token, not the request body
     )
     session.add(fb)
     if body.verdict == "correct" and hyp is not None and hyp.cause_label:
@@ -332,7 +335,7 @@ _CITE = re.compile(r"\[([A-Z]\d+)\]")
 
 
 @router.post("/{incident_id}/ask", response_model=AskOut)
-async def ask(incident_id: uuid.UUID, body: AskIn, session: Session) -> AskOut:
+async def ask(incident_id: uuid.UUID, body: AskIn, session: Session, _: Responder) -> AskOut:
     inc = await _load(session, incident_id)
     analysis = inc.analysis or {}
     evidence = [EvidenceOut(**e) for e in analysis.get("evidence", [])]

@@ -9,6 +9,7 @@ from app.models.tables import (
     Hypothesis,
     Incident,
     LLMCall,
+    User,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "Hypothesis",
     "Incident",
     "LLMCall",
+    "User",
 ]

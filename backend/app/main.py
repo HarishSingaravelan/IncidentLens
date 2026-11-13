@@ -5,7 +5,7 @@ import structlog
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from app.api import deploys, health, incidents, knowledge, webhooks
+from app.api import auth, deploys, evals, health, incidents, knowledge, webhooks
 from app.config import get_settings
 from app.db import engine
 from app.logging import configure_logging
@@ -19,7 +19,10 @@ log = structlog.get_logger()
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
-    log.info("startup", environment=settings.environment)
+    log.info("startup", environment=settings.environment, auth_enabled=settings.auth_enabled)
+    if settings.auth_enabled and settings.jwt_secret == "dev-insecure-change-me-0123456789abcdef":
+        log.warning("jwt_secret_is_default", hint="set JWT_SECRET outside local development")
+    await auth.bootstrap_users()
     yield
     # graceful shutdown: release pooled connections
     await engine.dispose()
@@ -42,6 +45,8 @@ def create_app() -> FastAPI:
         deploys.router,
         knowledge.router,
         incidents.router,
+        auth.router,
+        evals.router,
     ):
         app.include_router(router, prefix="/api")
 

@@ -20,6 +20,7 @@ dependencies = [
   "python-multipart>=0.0.18",
   "prometheus-client>=0.21",
   "httpx>=0.28",
+  "pyjwt>=2.9",
 ]
 
 [project.optional-dependencies]

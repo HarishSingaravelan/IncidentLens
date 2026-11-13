@@ -10,6 +10,7 @@ os.environ["POSTGRES_DB"] = "incidentlens_test"
 os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5433")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
+os.environ["AUTH_ENABLED"] = "false"  # enabled explicitly in test_auth.py
 os.environ["ANALYSIS_RERANK"] = "false"  # no cross-encoder download in unit tests
 os.environ["ANALYSIS_DEFER_S"] = "0"
 os.environ["SEMANTIC_CACHE_ENABLED"] = "false"  # enabled explicitly in its own test

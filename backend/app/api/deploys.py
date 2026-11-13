@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.deps import MachineKey, Viewer
 from app.db import get_session
 from app.models import Deploy
 from app.schemas import DeployIn, DeployOut
@@ -17,7 +18,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 
 
 @router.post("/deploys", status_code=status.HTTP_201_CREATED, response_model=DeployOut)
-async def record_deploy(body: DeployIn, session: Session) -> Deploy:
+async def record_deploy(body: DeployIn, session: Session, _: MachineKey) -> Deploy:
     """Called by the deploy pipeline (victim/deploy.py) every time a service ships."""
     deploy = Deploy(**body.model_dump())
     session.add(deploy)
@@ -28,6 +29,7 @@ async def record_deploy(body: DeployIn, session: Session) -> Deploy:
 
 @router.get("/deploys", response_model=list[DeployOut])
 async def list_deploys(
+    _: Viewer,
     session: Session,
     service: str | None = None,
     since: datetime | None = None,

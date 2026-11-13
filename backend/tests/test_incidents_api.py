@@ -41,7 +41,7 @@ async def test_feedback_confirms_root_cause(analysed: str, client: AsyncClient) 
     hid = d["hypotheses"][0]["id"]
     r = await client.post(
         f"/api/incidents/{analysed}/feedback",
-        json={"verdict": "correct", "hypothesis_id": hid, "user": "oncall"},
+        json={"verdict": "correct", "hypothesis_id": hid},
     )
     assert r.status_code == 201
     d = (await client.get(f"/api/incidents/{analysed}")).json()
