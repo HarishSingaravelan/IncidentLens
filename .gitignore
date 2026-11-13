@@ -1,9 +1,30 @@
+# env / secrets
 .env
+.env.*
+!.env.example
+
+# python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
-node_modules/
-dist/
+venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# editors / os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# eval / data caches
+eval/.cache/
