@@ -110,7 +110,10 @@ def _evidence_json(ctx: IncidentContext) -> list[dict[str, Any]]:
 
 
 async def analyze_incident(
-    incident_id: str, client: httpx.AsyncClient, at: datetime | None = None
+    incident_id: str,
+    client: httpx.AsyncClient,
+    at: datetime | None = None,
+    use_cache: bool = True,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     iid = uuid.UUID(incident_id)
@@ -141,7 +144,7 @@ async def analyze_incident(
     llm_error: str | None = None
     cache_info: dict[str, Any] = {"hit": False}
     cache_service = ctx.primary_service or (services[0] if services else "unknown")
-    cached, similarity = await semcache.lookup(cache_service, ctx)
+    cached, similarity = await semcache.lookup(cache_service, ctx) if use_cache else (None, 0.0)
     cache_info["similarity"] = similarity
     if cached is not None:
         cache_info.update(hit=True, source_incident=cached["incident_id"])

@@ -26,8 +26,10 @@ async def ingest(_: dict[str, Any], paths: list[str]) -> dict[str, Any]:
     return report.__dict__
 
 
-async def analyze_incident(ctx: dict[str, Any], incident_id: str) -> dict[str, Any]:
-    return await run_analysis(incident_id, ctx["http"])
+async def analyze_incident(
+    ctx: dict[str, Any], incident_id: str, use_cache: bool = True
+) -> dict[str, Any]:
+    return await run_analysis(incident_id, ctx["http"], use_cache=use_cache)
 
 
 async def startup(ctx: dict[str, Any]) -> None:

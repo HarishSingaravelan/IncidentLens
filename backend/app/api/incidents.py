@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.analysis import cache as semcache
 from app.analysis import events
 from app.db import get_session
 from app.llm.gateway import get_gateway
@@ -285,7 +286,10 @@ async def reanalyze(incident_id: uuid.UUID, session: Session) -> dict[str, str]:
     inc.status = "analyzing"
     await session.commit()
     job_id = f"reanalyze:{incident_id}:{datetime.now(UTC):%Y%m%d%H%M%S}"
-    await (await get_queue()).enqueue_job("analyze_incident", str(incident_id), _job_id=job_id)
+    # an explicit re-analysis asks for a fresh answer: bypass the semantic cache
+    await (await get_queue()).enqueue_job(
+        "analyze_incident", str(incident_id), use_cache=False, _job_id=job_id
+    )
     return {"job_id": job_id, "status": "queued"}
 
 
@@ -307,6 +311,8 @@ async def give_feedback(incident_id: uuid.UUID, body: FeedbackIn, session: Sessi
     session.add(fb)
     if body.verdict == "correct" and hyp is not None and hyp.cause_label:
         inc.root_cause = hyp.cause_label  # human-confirmed: feeds the eval set (Phase 13)
+    if body.verdict == "wrong" and (hyp is None or hyp.rank == 1):
+        await semcache.evict(str(inc.id))  # never serve a known-wrong answer again
     await session.commit()
     return FeedbackOut(
         verdict=fb.verdict,

@@ -74,3 +74,23 @@ async def test_ask_cites_evidence(
     body = r.json()
     assert [c["id"] for c in body["citations"]] == ["L1", "Q1"]  # Z9 not real -> dropped
     assert body["provider"] == "ollama"
+
+
+async def test_wrong_feedback_evicts_cached_answer(analysed: str, client: AsyncClient) -> None:
+    import json as _json
+
+    from app.analysis.cache import _key
+    from app.redis_client import redis
+
+    await redis.flushdb()  # other tests share this Redis db
+    await redis.rpush(
+        _key("payments"),
+        _json.dumps({"incident_id": analysed, "at": 0, "vec": [], "summary": "", "hypotheses": []}),
+    )
+    hid = (await client.get(f"/api/incidents/{analysed}")).json()["hypotheses"][0]["id"]
+    r = await client.post(
+        f"/api/incidents/{analysed}/feedback", json={"verdict": "wrong", "hypothesis_id": hid}
+    )
+    assert r.status_code == 201
+    left = [_json.loads(x)["incident_id"] for x in await redis.lrange(_key("payments"), 0, -1)]
+    assert analysed not in left
