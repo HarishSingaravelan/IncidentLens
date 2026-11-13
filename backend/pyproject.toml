@@ -47,7 +47,7 @@ extend-exclude = ["alembic/versions"]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501"]  # long literal fixtures read better unwrapped
+"tests/*" = ["E501", "F811"]  # long literal fixtures; F811 = pytest fixture injection by name
 
 [tool.mypy]
 python_version = "3.12"

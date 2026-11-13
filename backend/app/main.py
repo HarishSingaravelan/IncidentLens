@@ -5,7 +5,7 @@ import structlog
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from app.api import deploys, health, knowledge, webhooks
+from app.api import deploys, health, incidents, knowledge, webhooks
 from app.config import get_settings
 from app.db import engine
 from app.logging import configure_logging
@@ -36,7 +36,13 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for router in (health.router, webhooks.router, deploys.router, knowledge.router):
+    for router in (
+        health.router,
+        webhooks.router,
+        deploys.router,
+        knowledge.router,
+        incidents.router,
+    ):
         app.include_router(router, prefix="/api")
 
     @app.get("/api/metrics", include_in_schema=False)
