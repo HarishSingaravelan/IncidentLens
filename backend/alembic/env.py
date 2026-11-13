@@ -10,7 +10,9 @@ from app.config import get_settings
 from app.models import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# `-x url=...` (used by the migration round-trip test) overrides the app settings
+_x = context.get_x_argument(as_dictionary=True)
+config.set_main_option("sqlalchemy.url", _x.get("url") or get_settings().database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

@@ -92,22 +92,16 @@ class Incident(TimestampMixin, Base):
     root_cause: Mapped[str | None] = mapped_column(String(128))  # human-confirmed label
     analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    # every service with a firing alert in this incident (grouping is topology-aware)
+    services: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    alert_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_alert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     hypotheses: Mapped[list["Hypothesis"]] = relationship(
         back_populates="incident", cascade="all, delete-orphan", order_by="Hypothesis.rank"
     )
-
-
-class AlertGroup(Base):
-    __tablename__ = "alert_groups"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    key: Mapped[str] = mapped_column(String(256), index=True)
-    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    count: Mapped[int] = mapped_column(Integer, default=1)
-    incident_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("incidents.id", ondelete="SET NULL"), index=True
+    alerts: Mapped[list["Alert"]] = relationship(
+        back_populates="incident", order_by="Alert.starts_at"
     )
 
 
@@ -127,9 +121,11 @@ class Alert(TimestampMixin, Base):
     annotations: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))  # firing | resolved
-    group_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("alert_groups.id", ondelete="SET NULL"), index=True
+    incident_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), index=True
     )
+
+    incident: Mapped[Incident | None] = relationship(back_populates="alerts")
 
 
 class Deploy(TimestampMixin, Base):

@@ -53,8 +53,10 @@ async def db_schema() -> AsyncIterator[None]:
             "Postgres not reachable on localhost:5433 (run `docker compose up -d postgres`)"
         )
     async with engine.begin() as conn:
+        # reset the whole schema: drop_all only knows current models, not stale tables
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield
 
