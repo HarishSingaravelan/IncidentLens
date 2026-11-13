@@ -3,11 +3,13 @@ from typing import Annotated
 import structlog
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_session
+from app.incidents.intake import ingest_alerts
 from app.models import Alert
+from app.queue import get_queue
 from app.schemas import AlertmanagerWebhook, AlertOut, WebhookAccepted
 
 router = APIRouter(tags=["alerts"])
@@ -16,45 +18,35 @@ log = structlog.get_logger()
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
+async def enqueue_analysis(incident_id: str, defer_s: int) -> None:
+    """Deterministic job id: re-enqueueing the same incident while a job is pending is a
+    no-op in arq, so an alert storm can never produce duplicate analyses."""
+    await (await get_queue()).enqueue_job(
+        "analyze_incident", incident_id, _job_id=f"analyze:{incident_id}", _defer_by=defer_s
+    )
+
+
 @router.post(
     "/webhooks/alertmanager",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=WebhookAccepted,
 )
 async def alertmanager_webhook(payload: AlertmanagerWebhook, session: Session) -> WebhookAccepted:
-    """Ingest alerts. Must be fast and idempotent: Alertmanager retries on failure and
-    re-sends firing alerts every repeat_interval. Analysis is NOT done here (Phase 5 enqueues it).
-    """
-    if not payload.alerts:
-        return WebhookAccepted(received=0)
-
-    rows = [
-        {
-            "fingerprint": a.fingerprint,
-            "alertname": a.labels.get("alertname", "unknown"),
-            "service": a.labels.get("service"),
-            "severity": a.labels.get("severity"),
-            "labels": a.labels,
-            "annotations": a.annotations,
-            "starts_at": a.startsAt,
-            "status": a.status,
-        }
-        for a in payload.alerts
-    ]
-    stmt = insert(Alert).values(rows)
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_alerts_fingerprint_starts_at",
-        set_={"status": stmt.excluded.status, "annotations": stmt.excluded.annotations},
-    )
-    await session.execute(stmt)
-    await session.commit()
+    """Fast and idempotent: Alertmanager retries on failure and repeats firing alerts.
+    Correlation happens here; analysis is queued (deferred so sibling alerts can join)."""
+    result = await ingest_alerts(session, payload.alerts)
+    await session.commit()  # commit BEFORE enqueueing: the worker must see the incident
+    for incident_id in result.new_incidents:
+        await enqueue_analysis(str(incident_id), get_settings().analysis_defer_s)
     log.info(
         "alerts_received",
-        count=len(rows),
+        count=result.received,
         status=payload.status,
-        alertnames=sorted({a.labels.get("alertname", "unknown") for a in payload.alerts}),
+        new_incidents=len(result.new_incidents),
+        attached=result.attached,
+        resolved_incidents=len(result.resolved_incidents),
     )
-    return WebhookAccepted(received=len(rows))
+    return WebhookAccepted(received=result.received)
 
 
 @router.get("/alerts", response_model=list[AlertOut])

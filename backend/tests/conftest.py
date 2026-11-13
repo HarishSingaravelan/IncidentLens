@@ -10,6 +10,10 @@ os.environ["POSTGRES_DB"] = "incidentlens_test"
 os.environ.setdefault("POSTGRES_HOST", "localhost")
 os.environ.setdefault("POSTGRES_PORT", "5433")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/15")
+# repo data dir (topology.yaml etc.) instead of the container path /data
+os.environ.setdefault(
+    "DATA_DIR", os.path.join(os.path.dirname(__file__), os.pardir, os.pardir, "data")
+)
 
 from collections.abc import AsyncIterator
 

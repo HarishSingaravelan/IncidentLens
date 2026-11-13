@@ -28,6 +28,24 @@ class Topology:
         """Services that call `service` directly."""
         return {s for s, deps in self._calls.items() if service in deps}
 
+    def depends_on(self, service: str, other: str) -> bool:
+        """True if `service` reaches `other` through its (transitive) dependencies."""
+        seen: set[str] = set()
+        stack = list(self.upstreams(service))
+        while stack:
+            s = stack.pop()
+            if s == other:
+                return True
+            if s not in seen:
+                seen.add(s)
+                stack.extend(self.upstreams(s))
+        return False
+
+    def connected(self, a: str, b: str) -> bool:
+        """Same service, or one depends on the other (siblings like inventory/payments
+        are NOT connected: a failure in one doesn't explain alerts on the other)."""
+        return a == b or self.depends_on(a, b) or self.depends_on(b, a)
+
     def relation(self, alert_service: str, other: str) -> str:
         if other == alert_service:
             return "same"
