@@ -236,15 +236,21 @@ Indexes: HNSW on `chunks.embedding`; GIN on `chunks.tsv`; btree on `(service, ev
 **Acceptance:** `make seed` ingests all docs; re-running it is a no-op (idempotency); a search query returns sensible chunks.
 
 ### Phase 4 — Retrieval engine (Day 10–13)
-- [ ] Dense retrieval: pgvector cosine, HNSW (`m`, `ef_construction`, `ef_search` configurable), metadata filters (service, source_type, time window).
-- [ ] Sparse retrieval: Postgres full-text (`ts_rank_cd`) — identifiers like `ConnectionPoolTimeout`, `payments-svc`, error codes.
-- [ ] Hybrid: **Reciprocal Rank Fusion** (k=60) of dense + sparse.
-- [ ] Reranker: cross-encoder over top-50 → top-k.
-- [ ] Time-aware scoring for deploys/log evidence: `score * exp(-Δt / τ)` where Δt is relative to `alert.starts_at`.
-- [ ] Query construction from an alert: alertname + service + annotations + **top error log signatures** (log lines clustered/deduped via a simple template-mining step, e.g. Drain3).
-- [ ] Every retriever implements one interface: `retrieve(query, filters, k) -> list[ScoredChunk]` → experiments swap via config.
-- [ ] Result diversity: cap chunks per document (or MMR) so one runbook can't fill the whole top-k.
-- [ ] Unit tests for RRF, time decay, filters.
+- [x] Dense retrieval: pgvector cosine, HNSW (`ef_search` per query), metadata filters.
+- [x] Sparse retrieval: Postgres full-text (GIN, OR-tsquery) for candidates, then **Okapi BM25 rescoring** with document frequencies from `ts_stat()`. `ts_rank` has no IDF, so a rare identifier like `queuepool` wouldn't outweigh a common word like `payments`.
+- [x] Hybrid: **Reciprocal Rank Fusion** (k=60, per-retriever weights). Rank-based, so cosine and BM25 scales never need normalising.
+- [x] Result diversity: at most `max_per_doc` chunks per document (default 2).
+- [x] Reranker: FastEmbed cross-encoder (`ms-marco-MiniLM-L-6-v2` default; bge-reranker-base / jina configurable) over the top-30 fused candidates.
+- [x] **Point-in-time filter** `as_of`: documents dated after the alert are invisible, so replaying an incident can't retrieve its own postmortem (prevents eval leakage).
+- [x] Time-aware deploy scoring: `exp(-Δt/τ)` relative to **alert time** (never "now") × relation weight from `data/topology.yaml` (same 1.0 / dependency 0.7 / caller 0.4 / unrelated 0.1); deploys after the alert (beyond 60 s clock skew) are excluded.
+- [x] Log signature mining (masking ids/numbers but keeping URLs+ports, quoted values and exception types; an explainable alternative to Drain3) and alert → query builder that **prefers the alerting service's own signatures and drops pass-through errors** ("upstream X returned 500").
+- [x] One engine, every stage switchable via `RetrievalConfig` (mode, k, candidates, rrf_k, weights, max_per_doc, ef_search, rerank, rerank model, rerank_top_n), with per-hit stage traces and per-stage timings.
+- [x] API: `GET /search` (all knobs as params), `POST /search/alert` (alert + raw logs → signatures → query → hits).
+- [x] 45 tests: RRF, BM25/IDF, tsvector parsing, masking, signature ranking, query building, decay/topology, and DB-backed sparse/hybrid/`as_of` tests.
+
+**Status: done.** Sanity check on 7 scenario-shaped queries (not the Phase 7 eval): with alert names in the query every mode gets MRR 1.0 (too easy to discriminate). With log-only queries, Recall@5 dense 0.63 / BM25 0.66 / hybrid 0.63 / **hybrid+rerank 0.79**, at ~1 s rerank cost on CPU. Decision until Phase 8 measures properly: rerank ON for background incident analysis, optional for interactive search. On real S1/S5/S6 logs from Loki, the right runbook/postmortem is in the top 3. Found and fixed: caller pass-through errors were drowning the origin's signature in the query.
+
+Notes for Phase 5: Loki returns 413 on large result pages, so the log collector must page or aggregate server-side.
 
 **Acceptance:** `/api/search?q=...&mode=hybrid&rerank=true` works; each mode is selectable via config.
 

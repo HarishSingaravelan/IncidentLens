@@ -2,7 +2,7 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 3 (knowledge base + ingestion) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phase 4 (retrieval engine) complete.** See [plan.md](plan.md) for the full roadmap.
 
 ## Why
 
@@ -95,6 +95,23 @@ curl -F file=@my-runbook.md "localhost/api/documents?kind=runbook"   # upload, i
 ```
 
 The pipeline is parse → chunk → embed → upsert, keyed on a content hash. Changed files get a new version and deleted files are pruned. Chunking strategy and embedding model are config switches (`CHUNKER`, `EMBEDDING_MODEL`, `EMBEDDING_PROVIDER`), so Phase 8 can compare them. Embeddings come from **FastEmbed** (ONNX on CPU, no PyTorch in the image) or Ollama.
+
+## Retrieval
+
+```
+query ──┬─ dense: bge-small embeddings, pgvector HNSW ───────────────┐
+        └─ sparse: Postgres full-text candidates, BM25 rescoring ────┴─ RRF fusion ─ ≤2 chunks/doc ─ cross-encoder rerank ─ top k
+```
+
+- **BM25 on Postgres:** `ts_rank` has no IDF, so candidates are rescored with Okapi BM25 using term statistics from `ts_stat()`. Rare identifiers (`QueuePool`, `inventory:8080`) decide the ranking.
+- **Point-in-time (`as_of`):** when replaying an incident, documents written after it are invisible, so evaluation can't leak the answer.
+- **Alert → query:** 1,000+ log lines are mined into a handful of signatures. The query uses the alerting service's own errors, not callers' "upstream X returned 500" pass-throughs.
+- **Deploy suspects:** scored by recency *relative to the alert* × relation in the service graph (`data/topology.yaml`).
+
+```bash
+curl "localhost/api/search?q=QueuePool+limit+reached&mode=hybrid&rerank=true"
+curl -X POST localhost/api/search/alert -H 'Content-Type: application/json'   -d '{"alertname":"DBPoolSaturated","labels":{"service":"payments"},"logs":[{"service":"payments","msg":"QueuePool limit of size 8 overflow 0 reached"}]}'
+```
 
 ## Development
 

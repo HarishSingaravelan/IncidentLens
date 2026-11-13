@@ -25,6 +25,8 @@ _MASKS = [
 ]
 # messages that only say "something failed" without saying what
 GENERIC = {"request failed", "request completed", "slow request", "unhandled exception"}
+# a service relaying a dependency's failure: tells you where to look next, not what broke
+_PASSTHROUGH = re.compile(r"^upstream \S+ (returned <NUM>|rejected request)", re.I)
 
 
 def mask(message: str) -> str:
@@ -55,6 +57,10 @@ class Signature:
     @property
     def is_generic(self) -> bool:
         return self.template.lower() in GENERIC and self.error_type is None
+
+    @property
+    def is_passthrough(self) -> bool:
+        return bool(_PASSTHROUGH.match(self.template))
 
     def render(self) -> str:
         err = f" [{self.error_type}]" if self.error_type else ""

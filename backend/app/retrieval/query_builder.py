@@ -30,8 +30,22 @@ def build_query(
     for text in (alert.summary, alert.description):
         if text:
             parts.append(text)
-    specific = [s for s in (signatures or []) if not s.is_generic][:max_signatures]
-    for sig in specific:
+    for sig in select_signatures(signatures or [], alert.service, max_signatures):
         text = sig.sample or sig.template
         parts.append(text + (f" {sig.error_type}" if sig.error_type else ""))
     return ". ".join(p.strip().rstrip(".") for p in parts if p.strip())
+
+
+def select_signatures(sigs: list[Signature], service: str | None, limit: int) -> list[Signature]:
+    """Pick the signatures that describe the failure itself:
+
+    1. drop generic ones ("request failed")
+    2. drop pass-throughs ("upstream payments returned 500"): the caller is only relaying
+       the error, so they add noise like "upstream ... returned" that matches every
+       dependency-outage document. Kept only if nothing else exists.
+    3. prefer the alerting service's own signatures, then by frequency
+    """
+    specific = [s for s in sigs if not s.is_generic]
+    origin = [s for s in specific if not s.is_passthrough] or specific
+    origin.sort(key=lambda s: (s.service != service, -s.count))
+    return origin[:limit]

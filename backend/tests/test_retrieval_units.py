@@ -201,3 +201,53 @@ def test_score_deploys_is_replay_stable() -> None:
     assert score_deploys(d, alert, "orders", TOPO)[0].score == pytest.approx(
         decay(timedelta(minutes=30), timedelta(hours=1)), abs=1e-4
     )
+
+
+def test_query_prefers_origin_signatures_over_passthrough() -> None:
+    records = (
+        [
+            {
+                "service": "gateway",
+                "level": "error",
+                "msg": "upstream orders returned 502 for POST http://orders:8000/orders",
+            }
+        ]
+        * 200
+        + [
+            {
+                "service": "orders",
+                "level": "error",
+                "msg": "upstream payments returned 500 for POST http://payments:8000/charge",
+            }
+        ]
+        * 200
+        + [
+            {
+                "service": "payments",
+                "level": "error",
+                "msg": "QueuePool limit of size 8 overflow 0 reached",
+                "error": "sqlalchemy.exc.TimeoutError: x",
+            }
+        ]
+        * 50
+        + [{"service": "payments", "level": "warning", "msg": "slow query still running"}] * 5
+        + [{"service": "inventory", "level": "warning", "msg": "insufficient stock, replenishing"}]
+        * 80
+    )
+    q = build_query(
+        AlertContext("DBPoolSaturated", "payments"), mine_signatures(records), max_signatures=3
+    )
+    assert "returned" not in q  # pass-throughs dropped
+    assert q.index("QueuePool") < q.index("slow query")  # alert's own service first
+    assert "QueuePool" in q and "slow query" in q and "replenishing" in q
+
+
+def test_passthrough_kept_when_nothing_else() -> None:
+    records = [
+        {
+            "service": "orders",
+            "msg": "upstream payments returned 504 for POST http://payments:8000/charge",
+        }
+    ]
+    q = build_query(AlertContext("HighErrorRate", "orders"), mine_signatures(records))
+    assert "upstream payments returned 504" in q
