@@ -1,0 +1,17 @@
+# Service dependency graph of the demo shop. Used to relate alerts, deploys and evidence
+# across services (an inventory deploy can break orders; a payments alert can surface at gateway).
+services:
+  gateway:
+    calls: [orders]
+  orders:
+    calls: [inventory, payments]
+    uses: [shop-redis]
+  payments:
+    calls: [payment-provider]
+  inventory:
+    calls: []
+  shop-redis:
+    calls: []
+  payment-provider:
+    external: true
+    calls: []

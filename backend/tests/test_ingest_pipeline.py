@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.ingest import pipeline
 from app.models import Chunk, Document
 from app.retrieval import dense
+from app.retrieval.types import Filters
 
 DIM = get_settings().embedding_dim
 
@@ -104,7 +105,9 @@ async def test_dense_search_ranks_relevant_chunk_first(
     async with SessionLocal() as s:
         hits = await dense.dense_search(s, "queuepool connection timed out", k=3)
         assert hits[0].title == "DBPoolSaturated"
-        only_orders = await dense.dense_search(s, "connection", k=10, service="orders")
+        only_orders = await dense.dense_search(
+            s, "connection", k=10, filters=Filters(service="orders")
+        )
     assert {h.title for h in only_orders} == {"CacheHitRateLow"}
 
 

@@ -3,7 +3,7 @@
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from arq.jobs import Job, JobStatus
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
@@ -15,7 +15,10 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import Chunk, Document
 from app.queue import get_queue
-from app.retrieval.dense import dense_search
+from app.retrieval.engine import retrieve
+from app.retrieval.query_builder import AlertContext, build_query
+from app.retrieval.signatures import mine_signatures
+from app.retrieval.types import Filters, RetrievalConfig, ScoredChunk
 
 router = APIRouter(tags=["knowledge"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -49,6 +52,43 @@ class SearchHit(BaseModel):
     score: float
     text: str
     section: str | None = None
+    trace: dict[str, float] = {}
+
+
+class SearchResponse(BaseModel):
+    query: str
+    config: RetrievalConfig
+    timings_ms: dict[str, float]
+    hits: list[SearchHit]
+
+
+class AlertSearchIn(BaseModel):
+    """An alert plus (optionally) the log records around it, as the copilot will see them."""
+
+    alertname: str
+    service: str | None = None
+    labels: dict[str, str] = {}
+    annotations: dict[str, str] = {}
+    starts_at: datetime | None = None
+    logs: list[dict[str, Any]] = []
+    config: RetrievalConfig = RetrievalConfig()
+
+
+class AlertSearchResponse(SearchResponse):
+    signatures: list[str]
+
+
+def _hit(h: ScoredChunk) -> SearchHit:
+    return SearchHit(
+        chunk_id=str(h.chunk_id),
+        title=h.title,
+        uri=h.uri,
+        source_type=h.source_type,
+        score=h.score,
+        text=h.text,
+        section=h.meta.get("section"),
+        trace=h.trace,
+    )
 
 
 @router.get("/documents", response_model=list[DocumentOut])
@@ -133,24 +173,46 @@ async def job_status(job_id: str) -> JobOut:
     return JobOut(job_id=job_id, status=state.value, result=result)
 
 
-@router.get("/search", response_model=list[SearchHit])
+@router.get("/search", response_model=SearchResponse)
 async def search(
     session: Session,
-    q: Annotated[str, Query(min_length=2, max_length=500)],
-    k: Annotated[int, Query(ge=1, le=50)] = 10,
+    q: Annotated[str, Query(min_length=2, max_length=2000)],
+    mode: Literal["dense", "sparse", "hybrid"] = "hybrid",
+    k: Annotated[int, Query(ge=1, le=50)] = 8,
+    rerank: bool = False,
+    max_per_doc: Annotated[int, Query(ge=0, le=50)] = 2,
     source_type: str | None = None,
     service: str | None = None,
-) -> list[SearchHit]:
-    hits = await dense_search(session, q, k=k, source_type=source_type, service=service)
-    return [
-        SearchHit(
-            chunk_id=str(h.chunk_id),
-            title=h.title,
-            uri=h.uri,
-            source_type=h.source_type,
-            score=h.score,
-            text=h.text,
-            section=h.meta.get("section"),
-        )
-        for h in hits
-    ]
+    as_of: datetime | None = None,
+) -> SearchResponse:
+    cfg = RetrievalConfig(mode=mode, k=k, rerank=rerank, max_per_doc=max_per_doc)
+    filters = Filters(
+        source_types=[source_type] if source_type else None, service=service, as_of=as_of
+    )
+    result = await retrieve(session, q, cfg, filters)
+    return SearchResponse(
+        query=q, config=cfg, timings_ms=result.timings_ms, hits=[_hit(h) for h in result.hits]
+    )
+
+
+@router.post("/search/alert", response_model=AlertSearchResponse)
+async def search_for_alert(body: AlertSearchIn, session: Session) -> AlertSearchResponse:
+    """Build the retrieval query the copilot would use for this alert, then search.
+    `starts_at` becomes the point-in-time filter, so replays can't see later postmortems."""
+    signatures = mine_signatures(body.logs)
+    alert = AlertContext(
+        alertname=body.alertname,
+        service=body.service or body.labels.get("service"),
+        summary=body.annotations.get("summary"),
+        description=body.annotations.get("description"),
+        labels=body.labels,
+    )
+    query = build_query(alert, signatures)
+    result = await retrieve(session, query, body.config, Filters(as_of=body.starts_at))
+    return AlertSearchResponse(
+        query=query,
+        config=body.config,
+        timings_ms=result.timings_ms,
+        hits=[_hit(h) for h in result.hits],
+        signatures=[sg.render() for sg in signatures],
+    )
