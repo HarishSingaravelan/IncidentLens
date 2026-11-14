@@ -1,0 +1,10 @@
+name: e12_langgraph_agent
+description: "Phase 12: LangGraph tool-calling investigation agent (llama3.2:3b) + v1 structured conclusion; compare with baseline pipeline"
+suites: [replay]
+analyzer: agent
+llm:
+  provider: ollama
+  model: "llama3.2:3b"
+judge:
+  provider: ollama
+  model: "llama3:latest"

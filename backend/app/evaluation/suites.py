@@ -135,12 +135,20 @@ async def run_replay(
     judge: LLMGateway | None,
     relevance: dict[str, list[str]],
     docs: dict[str, str],
+    analyzer: str = "pipeline",
+    agent_model: str | None = None,
 ) -> dict[str, Any]:
     results: list[CaseResult] = []
     for case in cases:
         raw = RawInputs.from_json(case["snapshot"])
         ctx = await assemble_context(raw, analysis_retrieval)
-        d = await diagnose(ctx, gateway)
+        agent_info: dict[str, Any] = {}
+        if analyzer == "agent":
+            from app.agent.graph import agent_diagnose  # optional dependency path
+
+            d, agent_info = await agent_diagnose(ctx, gateway, agent_model)
+        else:
+            d = await diagnose(ctx, gateway)
         predicted = [
             to_label(h.origin_service, h.category) for h in d.hypotheses if h.category != "other"
         ]
@@ -169,6 +177,7 @@ async def run_replay(
                 judge_note=note,
                 extra={
                     "primary_service": ctx.primary_service,
+                    "agent": agent_info,
                     "retrieval_query": ctx.retrieval_query,
                     # full hypotheses + cited evidence: needed for judge calibration
                     "hypotheses": [

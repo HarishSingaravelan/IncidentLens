@@ -45,6 +45,7 @@ class ExperimentConfig(BaseModel):
     llm: ModelSpec = Field(default_factory=ModelSpec)
     judge: ModelSpec | None = Field(default_factory=lambda: ModelSpec(model="llama3:latest"))
     replay_cases: str = "*"
+    analyzer: Literal["pipeline", "agent"] = "pipeline"
 
 
 def git_sha() -> str | None:
@@ -199,7 +200,14 @@ async def main(argv: list[str]) -> int:
             gen = make_gateway(cfg.llm, CACHE, client)
             judge = make_gateway(cfg.judge, CACHE, client) if cfg.judge else None
             results["replay"] = await run_replay(
-                cfg.analysis_retrieval, cases, gen, judge, relevance, docs
+                cfg.analysis_retrieval,
+                cases,
+                gen,
+                judge,
+                relevance,
+                docs,
+                cfg.analyzer,
+                cfg.llm.model,
             )
             meta["cache"] = {
                 "generator": f"{gen.hits} hit / {gen.misses} miss",
