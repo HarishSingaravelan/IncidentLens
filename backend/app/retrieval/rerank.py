@@ -27,7 +27,9 @@ class Reranker:
         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
         self.model = model
-        self._enc = TextCrossEncoder(model_name=model, cache_dir=cache_dir)
+        self._enc = TextCrossEncoder(
+            model_name=model, cache_dir=cache_dir, threads=get_settings().onnx_threads
+        )
         self._lock = asyncio.Lock()
 
     def _score(self, query: str, docs: list[str]) -> list[float]:

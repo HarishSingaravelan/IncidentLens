@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dim: int = 384
     embedding_batch_size: int = 32
+    # ONNX Runtime defaults to one thread per core: a single rerank would then saturate the
+    # whole machine and starve the API's I/O. Bound CPU inference explicitly.
+    onnx_threads: int = 2
     ollama_embedding_model: str = "nomic-embed-text"
     # fixed_token | recursive | heading_aware | postmortem_sections
     chunker: str = "heading_aware"

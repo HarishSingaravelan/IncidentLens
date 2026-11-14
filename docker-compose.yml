@@ -8,6 +8,10 @@ x-backend-env: &backend-env
   environment:
     POSTGRES_HOST: postgres
     REDIS_URL: redis://redis:6379/0
+    # overridable at `up` time, e.g. load tests: LLM_PROVIDER=mock LLM_FALLBACK_PROVIDER=none
+    LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+    LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-ollama}
+    MOCK_LLM_LATENCY_MS: ${MOCK_LLM_LATENCY_MS:-3000}
     DATA_DIR: /data
     MODEL_CACHE_DIR: /models
   volumes:
@@ -90,8 +94,8 @@ services:
       - traefik.http.routers.api.entrypoints=web
       - traefik.http.routers.api.middlewares=api-ratelimit,api-body-limit
       # per-client-IP token bucket; excess gets 429 (protects the API and the LLM quota)
-      - traefik.http.middlewares.api-ratelimit.ratelimit.average=100
-      - traefik.http.middlewares.api-ratelimit.ratelimit.burst=200
+      - traefik.http.middlewares.api-ratelimit.ratelimit.average=${API_RATE_LIMIT:-100}
+      - traefik.http.middlewares.api-ratelimit.ratelimit.burst=${API_RATE_BURST:-200}
       - traefik.http.middlewares.api-body-limit.buffering.maxRequestBodyBytes=10485760
       - traefik.http.services.api.loadbalancer.server.port=8000
       # only route to replicas whose dependencies are reachable

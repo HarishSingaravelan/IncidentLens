@@ -47,7 +47,9 @@ class FastEmbedEmbedder:
         self.name = model
         self.dim = dim
         self.batch_size = batch_size
-        self._model = TextEmbedding(model_name=model, cache_dir=cache_dir)
+        self._model = TextEmbedding(
+            model_name=model, cache_dir=cache_dir, threads=get_settings().onnx_threads
+        )
         # onnxruntime releases the GIL, but one model instance is not re-entrant
         self._lock = asyncio.Lock()
 
