@@ -110,6 +110,19 @@ services:
     depends_on: [loki]
     restart: unless-stopped
 
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true" # local demo only
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./victim/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./victim/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus, loki]
+    restart: unless-stopped
+
 volumes:
   promdata:
   lokidata:

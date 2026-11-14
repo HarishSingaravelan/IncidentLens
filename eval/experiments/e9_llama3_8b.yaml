@@ -1,0 +1,9 @@
+name: e9_llama3_8b
+description: "E9: llama3 8B generates (vs llama3.2 3B); judged by llama3 8B as well"
+suites: [replay]
+llm:
+  provider: ollama
+  model: "llama3:latest"
+judge:
+  provider: ollama
+  model: "llama3:latest"

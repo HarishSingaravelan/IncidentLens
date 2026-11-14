@@ -5,6 +5,7 @@ import structlog
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from app import observability
 from app.api import auth, deploys, evals, health, incidents, knowledge, webhooks
 from app.config import get_settings
 from app.db import engine
@@ -50,8 +51,11 @@ def create_app() -> FastAPI:
     ):
         app.include_router(router, prefix="/api")
 
+    observability.install(app)
+
     @app.get("/api/metrics", include_in_schema=False)
     async def metrics() -> Response:
+        await observability.refresh_queue_depth()
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app

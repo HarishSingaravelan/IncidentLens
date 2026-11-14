@@ -88,6 +88,11 @@ services:
       - traefik.enable=true
       - traefik.http.routers.api.rule=PathPrefix(`/api`)
       - traefik.http.routers.api.entrypoints=web
+      - traefik.http.routers.api.middlewares=api-ratelimit,api-body-limit
+      # per-client-IP token bucket; excess gets 429 (protects the API and the LLM quota)
+      - traefik.http.middlewares.api-ratelimit.ratelimit.average=100
+      - traefik.http.middlewares.api-ratelimit.ratelimit.burst=200
+      - traefik.http.middlewares.api-body-limit.buffering.maxRequestBodyBytes=10485760
       - traefik.http.services.api.loadbalancer.server.port=8000
       # only route to replicas whose dependencies are reachable
       - traefik.http.services.api.loadbalancer.healthcheck.path=/api/readyz
