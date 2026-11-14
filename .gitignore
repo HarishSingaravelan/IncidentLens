@@ -39,3 +39,6 @@ data/postmortems/public/*.md
 
 # local model cache for host-side evals
 .models/
+
+# docker CLI state created when compose runs under MSYS2 make
+.docker/
