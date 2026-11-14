@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 
 from app.analysis import cache as semcache
 from app.analysis import events
@@ -191,7 +191,8 @@ async def list_incidents(
 ) -> list[IncidentSummary]:
     stmt = (
         select(Incident)
-        .options(selectinload(Incident.hypotheses))
+        # the list never needs the analysis JSON (evidence + snapshot, ~9 KB each): defer it
+        .options(selectinload(Incident.hypotheses), defer(Incident.analysis))
         .order_by(Incident.started_at.desc())
         .limit(limit)
     )

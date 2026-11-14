@@ -14,7 +14,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays loadtest-mode loadtest-responders loadtest-storm loadtest-off
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -79,6 +79,22 @@ EVAL_ENV := POSTGRES_HOST=localhost POSTGRES_PORT=5433 REDIS_URL=redis://localho
 
 eval: ## run an experiment (make eval CONFIG=eval/experiments/baseline.yaml [SUITE=retrieval|replay])
 	cd $(BACKEND) && $(EVAL_ENV) $(BIN)/python -m app.evaluation.run --config ../$(or $(CONFIG),eval/experiments/baseline.yaml) $(if $(SUITE),--suite $(SUITE))
+
+# Docker on Windows needs C:/... paths, not MSYS /c/... paths
+K6_DIR := $(shell cygpath -m "$(CURDIR)/loadtest/k6" 2>/dev/null || echo "$(CURDIR)/loadtest/k6")
+LOADTEST_ENV :=LLM_PROVIDER=mock LLM_FALLBACK_PROVIDER=none MOCK_LLM_LATENCY_MS=3000 API_RATE_LIMIT=100000 API_RATE_BURST=100000
+
+loadtest-mode: ## switch api/worker to mock LLM + no rate limit (make loadtest-mode N=4)
+	$(LOADTEST_ENV) $(COMPOSE) up -d --build --scale api=$(or $(N),1) api worker
+
+loadtest-responders: ## k6: up to PEAK virtual responders (default 2000)
+	MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" docker run --rm --network incidentlens_default -v "$(K6_DIR):/scripts" -e PEAK=$(or $(PEAK),2000) grafana/k6:0.57.0 run /scripts/responders.js
+
+loadtest-storm: ## alert storm: 500 alerts/min for 3 min
+	python loadtest/alert_storm.py --rate 500 --minutes 3
+
+loadtest-off: ## back to normal LLM providers and rate limit
+	$(COMPOSE) up -d --scale api=1 api worker
 
 capture-replays: ## record replay eval cases from live scenario runs (~2 h)
 	python scripts/capture_replays.py

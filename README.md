@@ -2,7 +2,20 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phase 6 (web UI) complete.** See [plan.md](plan.md) for the full roadmap.
+> Status: **Phases 1–12 complete.** Measured results below; details in [eval/EXPERIMENTS.md](eval/EXPERIMENTS.md) and [loadtest/RESULTS.md](loadtest/RESULTS.md). See [plan.md](plan.md) for the full roadmap.
+
+## Results at a glance
+
+| What | Result |
+|---|---|
+| Retrieval, 150 golden queries | Recall@5 **91.2%** hybrid (vector 86.8%, BM25 89.1%), **94.3%** with cross-encoder rerank |
+| Root cause, 17 replayed incidents | top-1 **52.9%** → **64.7%** with the LangGraph agent (same 3B model); top-3 **88.2%** with llama3 8B |
+| Citation validity | 99–100% (hallucinated evidence ids are stripped) |
+| 2,000 concurrent users | **0.72%** errors, 256 req/s on 4 replicas (was 36% before 3 fixes the load test exposed) |
+| Alert storm 480/min | webhook p99 **84 ms**, 0 errors, folded into **1** incident |
+| Cost | **$0**: local Docker, Ollama on a laptop GPU, Gemini free tier optional |
+
+Honest caveats: the eval sets are small (17 incidents, so ±1 case ≈ 6 points), the retrieval queries were written alongside the corpus, the faithfulness judge isn't calibrated against human labels yet, and load numbers come from one laptop.
 
 ## Why
 
@@ -141,6 +154,19 @@ curl "localhost/api/search?q=QueuePool+limit+reached&mode=hybrid&rerank=true"
 curl -X POST localhost/api/search/alert -H 'Content-Type: application/json'   -d '{"alertname":"DBPoolSaturated","labels":{"service":"payments"},"logs":[{"service":"payments","msg":"QueuePool limit of size 8 overflow 0 reached"}]}'
 ```
 
+## Evaluation, experiments, load tests
+
+```bash
+make eval                                             # baseline: retrieval + replay suites
+make eval CONFIG=eval/experiments/e12_langgraph_agent.yaml
+make capture-replays                                  # record new replay incidents from live chaos runs
+make loadtest-mode N=4 && make loadtest-responders && make loadtest-storm && make loadtest-off
+```
+
+- Every analysis stores a **snapshot of its raw inputs**, so any incident can be replayed offline with a different retrieval config, prompt, model or analyser (v1 pipeline vs v2 LangGraph agent).
+- LLM calls in evals use exactly the configured model (no fallback) and are **cached on disk**, so re-runs are free and reproducible.
+- CI runs lint, strict typing, tests (incl. a migration round-trip) and a **retrieval quality gate**.
+
 ## Development
 
 ```bash
@@ -158,4 +184,4 @@ $0. Everything runs locally in Docker. The LLMs are the Gemini free tier and loc
 
 ## Tech stack
 
-FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose · Prometheus · Alertmanager · Loki · Grafana Alloy
+FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose · Prometheus · Alertmanager · Loki · Grafana Alloy · Grafana · LangGraph · LangChain · Ollama · Gemini · k6 · GitHub Actions

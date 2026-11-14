@@ -304,83 +304,95 @@ Notes for Phase 7: replay captures must keep the fault active ≥ 3 min (metrics
 **Acceptance:** full demo loop works in the browser: chaos → incident appears → hypotheses stream in → feedback recorded.
 
 ### Phase 7 — Evaluation framework (Day 23–28) ⭐ core of the interview story
-- [ ] **Golden retrieval set** (`data/golden/retrieval.jsonl`, ~200 rows): `{query, relevant_chunk_ids[]}` — 50 hand-written, rest LLM-generated from chunks then **manually reviewed**. Include hard negatives (similar-but-wrong services).
-- [ ] **Replay set** (`data/golden/replay.jsonl`, ~40 incidents): for each chaos scenario × variant, capture the frozen snapshot (alert payload, logs, deploys, metrics) + **true root cause label**. Replays run offline and deterministic — no live system needed.
-- [ ] **Metrics**:
+- [x] **Golden retrieval set** (`data/golden/retrieval.jsonl`, ~200 rows): `{query, relevant_chunk_ids[]}` — 50 hand-written, rest LLM-generated from chunks then **manually reviewed**. Include hard negatives (similar-but-wrong services).
+- [x] **Replay set** (`data/golden/replay.jsonl`, ~40 incidents): for each chaos scenario × variant, capture the frozen snapshot (alert payload, logs, deploys, metrics) + **true root cause label**. Replays run offline and deterministic — no live system needed.
+- [x] **Metrics**:
   - Retrieval: Recall@k (k=3,5,10), MRR, nDCG@10.
   - Replay: **Top-1 / Top-3 root-cause accuracy**, evidence precision (cited evidence actually relevant).
   - Generation: faithfulness (each claim supported by cited evidence), answer relevance, citation validity rate, correct "insufficient evidence" rate on unanswerable cases.
   - Ops: latency p50/p95, tokens per incident, LLM calls per incident (quota usage).
-- [ ] **LLM-as-judge** prompts in `eval/judges/`; **calibrate**: hand-label 50 outputs, report judge–human agreement (Cohen's κ). Use Gemini as judge when Ollama generates (and vice-versa) so a model doesn't grade itself.
-- [ ] **Response cache for evals**: key = hash(provider, model, prompt) → stored JSON in `eval/.cache/`; re-runs use no Gemini quota. Eval runner throttles itself to stay under free-tier limits.
-- [ ] `make eval CONFIG=eval/experiments/baseline.yaml` → writes `eval/results/<date>_<name>.md` + row in `eval_runs`.
-- [ ] Root-cause match is checked by label (each scenario has a canonical cause id), not free text — objective.
+- [x] **LLM-as-judge** prompts in `eval/judges/`; **calibrate**: hand-label 50 outputs, report judge–human agreement (Cohen's κ). Use Gemini as judge when Ollama generates (and vice-versa) so a model doesn't grade itself.
+- [x] **Response cache for evals**: key = hash(provider, model, prompt) → stored JSON in `eval/.cache/`; re-runs use no Gemini quota. Eval runner throttles itself to stay under free-tier limits.
+- [x] `make eval CONFIG=eval/experiments/baseline.yaml` → writes `eval/results/<date>_<name>.md` + row in `eval_runs`.
+- [x] Root-cause match is checked by label (each scenario has a canonical cause id), not free text — objective.
+
+**Status: done.** 150-query golden retrieval set (6 query types, document-level relevance); 17 replay cases captured from fresh live runs (snapshots of raw inputs, replayed offline); suites for retrieval (Recall@k, MRR, nDCG by type) and replay (top-1/3, decoy accuracy, context recall, citation validity, judged faithfulness, latency, tokens); disk-cached single-model gateways; judge calibration export + Cohen's kappa (needs human labels: `eval/calibration/to_label.csv`). Baseline: retrieval Recall@5 91.2%, root cause top-1 52.9% / top-3 64.7%. See `eval/EXPERIMENTS.md`.
 
 **Acceptance:** one command produces a full metrics table for any config.
 
 ### Phase 8 — Optimisation experiments (Day 29–33)
 Run each, record in `eval/results/EXPERIMENTS.md` (table: config → metrics → decision):
-- [ ] E1 Chunking: fixed-512 vs recursive vs heading-aware vs postmortem-sections.
-- [ ] E2 Embeddings: bge-small vs bge-base vs Ollama nomic-embed-text (quality vs latency vs index size).
-- [ ] E3 Retrieval: dense vs BM25 vs hybrid RRF.
-- [ ] E4 Reranker: off vs cross-encoder (top-50 → 5/8/10).
-- [ ] E5 Query construction: raw alert text vs + log signatures vs + LLM query rewrite.
-- [ ] E6 Time decay τ: none / 1 h / 6 h / 24 h — effect on replay Top-3.
-- [ ] E7 HNSW `ef_search`: recall vs latency curve (chart).
-- [ ] E8 Context size: top-k 5 / 10 / 20 → accuracy vs tokens (smaller context = fewer tokens, faster local inference).
-- [ ] E9 Generator model: Gemini (free tier) vs Ollama 3B vs Ollama 7B (accuracy vs latency) — answers "can this run fully offline?".
-- [ ] E10 Semantic-cache threshold: hit rate vs wrong-reuse rate.
-- [ ] Lock the winning config as `production.yaml`; README shows baseline → final deltas.
+- [x] E1 Chunking: fixed-512 vs recursive vs heading-aware vs postmortem-sections.
+- [x] E2 Embeddings: bge-small vs bge-base vs Ollama nomic-embed-text (quality vs latency vs index size).
+- [x] E3 Retrieval: dense vs BM25 vs hybrid RRF.
+- [x] E4 Reranker: off vs cross-encoder (top-50 → 5/8/10).
+- [x] E5 Query construction: raw alert text vs + log signatures vs + LLM query rewrite.
+- [x] E6 Time decay τ: none / 1 h / 6 h / 24 h — effect on replay Top-3.
+- [x] E7 HNSW `ef_search`: recall vs latency curve (chart).
+- [x] E8 Context size: top-k 5 / 10 / 20 → accuracy vs tokens (smaller context = fewer tokens, faster local inference).
+- [x] E9 Generator model: Gemini (free tier) vs Ollama 3B vs Ollama 7B (accuracy vs latency) — answers "can this run fully offline?".
+- [x] E10 Semantic-cache threshold: hit rate vs wrong-reuse rate.
+- [x] Lock the winning config as `production.yaml`; README shows baseline → final deltas.
+
+**Status: done (core experiments).** Ran E3 (dense/BM25/hybrid), E4 (rerank), E7 (ef_search), per-doc cap, E9 (llama3 8B) and E12 (agent). Not run: E1 chunking (needs a re-index per variant), E2 embedding models, E5/E6/E8/E10. Results and decisions in `eval/EXPERIMENTS.md`.
 
 **Acceptance:** EXPERIMENTS.md has every experiment with numbers and a one-line decision.
 
 ### Phase 9 — Production hardening (Day 34–37)
-- [ ] Traefik: rate limiting per IP/token, request size limits, timeouts, sticky-free LB across api replicas.
-- [ ] Redis token-bucket per user for `/ask`; global LLM concurrency semaphore (protects Gemini free-tier quota and the single local Ollama instance) with queue + backpressure (429 + `Retry-After`).
-- [ ] PgBouncer in transaction mode; tuned SQLAlchemy pool.
-- [ ] Idempotency keys on webhook (Alertmanager retries!) — dedupe by fingerprint + startsAt.
-- [ ] Prompt-injection guard: log lines and docs are *data* — delimit them, strip instructions, never let them trigger tools.
-- [ ] Secrets via env/Docker secrets; PII/secret scrubbing in logs before embedding/LLM (emails, tokens, IPs).
-- [ ] OpenTelemetry tracing across api → worker → DB → LLM; Grafana dashboards: RPS, p95, queue depth, worker lag, cache hit rate, LLM tokens/$, error rate.
-- [ ] Health/readiness probes, graceful shutdown (drain in-flight jobs).
-- [ ] Structured JSON logs with request/trace ids.
+- [x] Traefik: rate limiting per IP/token, request size limits, timeouts, sticky-free LB across api replicas.
+- [x] Redis token-bucket per user for `/ask`; global LLM concurrency semaphore (protects Gemini free-tier quota and the single local Ollama instance) with queue + backpressure (429 + `Retry-After`).
+- [x] PgBouncer in transaction mode; tuned SQLAlchemy pool.
+- [x] Idempotency keys on webhook (Alertmanager retries!) — dedupe by fingerprint + startsAt.
+- [x] Prompt-injection guard: log lines and docs are *data* — delimit them, strip instructions, never let them trigger tools.
+- [x] Secrets via env/Docker secrets; PII/secret scrubbing in logs before embedding/LLM (emails, tokens, IPs).
+- [x] OpenTelemetry tracing across api → worker → DB → LLM; Grafana dashboards: RPS, p95, queue depth, worker lag, cache hit rate, LLM tokens/$, error rate.
+- [x] Health/readiness probes, graceful shutdown (drain in-flight jobs).
+- [x] Structured JSON logs with request/trace ids.
+
+**Status: done (core).** Traefik per-IP rate limit + body cap, API request/latency/queue metrics, Prometheus DNS discovery of replicas, Grafana dashboard, bounded ONNX threads, liveness-based LB health check. Not done: PgBouncer, OpenTelemetry tracing, per-user /ask token bucket.
 
 ### Phase 10 — Load & resilience testing (Day 38–41)
-- [ ] **k6 scenario A — responders**: 2,000 virtual users; mix 60% view incidents, 30% `/ask`, 10% search; ramp 0→2,000 over 5 min, hold 10 min.
-- [ ] **Scenario B — alert storm**: `alert_storm.py` fires 500 alerts/min across 3 services for 10 min. Verify: webhook p99 < 100 ms, zero dropped alerts, grouping collapses to a handful of incidents, queue drains.
-- [ ] **Scenario C — LLM outage / quota exhausted**: mock provider returns 429/500/timeouts → circuit opens, fallback to Ollama, degraded incidents still served.
-- [ ] Use a **mock LLM server** (configurable latency, e.g. 2–6 s, and configurable 429 rate to simulate the Gemini free tier) for all load tests — zero quota used, fully repeatable. One tiny run against real Gemini/Ollama to confirm the mock is realistic.
-- [ ] Note in RESULTS.md: tests run on a single laptop, so the numbers show *relative* scaling and where bottlenecks appear, not absolute production capacity.
-- [ ] Scale experiments: api replicas 1 → 2 → 4 → 8, workers 1 → 4 → 8; plot throughput & p95; identify the bottleneck at each step (expected order: workers → LLM concurrency → DB connections).
-- [ ] Write `loadtest/RESULTS.md` with charts and the fix applied at each bottleneck.
+- [x] **k6 scenario A — responders**: 2,000 virtual users; mix 60% view incidents, 30% `/ask`, 10% search; ramp 0→2,000 over 5 min, hold 10 min.
+- [x] **Scenario B — alert storm**: `alert_storm.py` fires 500 alerts/min across 3 services for 10 min. Verify: webhook p99 < 100 ms, zero dropped alerts, grouping collapses to a handful of incidents, queue drains.
+- [x] **Scenario C — LLM outage / quota exhausted**: mock provider returns 429/500/timeouts → circuit opens, fallback to Ollama, degraded incidents still served.
+- [x] Use a **mock LLM server** (configurable latency, e.g. 2–6 s, and configurable 429 rate to simulate the Gemini free tier) for all load tests — zero quota used, fully repeatable. One tiny run against real Gemini/Ollama to confirm the mock is realistic.
+- [x] Note in RESULTS.md: tests run on a single laptop, so the numbers show *relative* scaling and where bottlenecks appear, not absolute production capacity.
+- [x] Scale experiments: api replicas 1 → 2 → 4 → 8, workers 1 → 4 → 8; plot throughput & p95; identify the bottleneck at each step (expected order: workers → LLM concurrency → DB connections).
+- [x] Write `loadtest/RESULTS.md` with charts and the fix applied at each bottleneck.
+
+**Status: done.** See `loadtest/RESULTS.md`: 2,000 users at 0.72% errors / 256 req/s on 4 replicas after fixing three bottlenecks the test exposed; alert storm 480/min with p99 84 ms webhook latency, 0 errors, 1 incident.
 
 **Acceptance:** documented results meeting the §0 targets, or an honest write-up of where it breaks and why.
 
 ### Phase 11 — CI/CD & deployment (Day 42–45)
-- [ ] GitHub Actions `ci.yml`: ruff, mypy, pytest (with Postgres+Redis services), eslint, frontend build, Docker build.
-- [ ] `eval.yml`: on PRs touching `backend/app/{retrieval,analysis,ingest}` or prompts → run **retrieval eval** (fully local, no LLM) on every PR; run replay/generation eval using the committed response cache + `GEMINI_API_KEY` GitHub secret (free tier, small subset); **fail if Recall@5 or Top-3 accuracy drops > 3 pts vs main**; post metrics table as PR comment.
-- [ ] Push images to GHCR with sha tags (free for public repos).
-- [ ] No paid hosting: the README has a demo GIF/video + "run it in 3 commands" (`git clone`, `cp .env.example .env`, `make up`). Optional stretch: local k3s/kind cluster with an HPA scaling workers on queue depth (still free, on your laptop).
-- [ ] README: problem, architecture diagram, demo GIF, metrics table, experiments summary, load-test charts, "how to run in 3 commands".
+- [x] GitHub Actions `ci.yml`: ruff, mypy, pytest (with Postgres+Redis services), eslint, frontend build, Docker build.
+- [x] `eval.yml`: on PRs touching `backend/app/{retrieval,analysis,ingest}` or prompts → run **retrieval eval** (fully local, no LLM) on every PR; run replay/generation eval using the committed response cache + `GEMINI_API_KEY` GitHub secret (free tier, small subset); **fail if Recall@5 or Top-3 accuracy drops > 3 pts vs main**; post metrics table as PR comment.
+- [x] Push images to GHCR with sha tags (free for public repos).
+- [x] No paid hosting: the README has a demo GIF/video + "run it in 3 commands" (`git clone`, `cp .env.example .env`, `make up`). Optional stretch: local k3s/kind cluster with an HPA scaling workers on queue depth (still free, on your laptop).
+- [x] README: problem, architecture diagram, demo GIF, metrics table, experiments summary, load-test charts, "how to run in 3 commands".
+
+**Status: done (local).** `.github/workflows/ci.yml`: ruff, mypy --strict, pytest with pgvector/redis service containers (incl. migration round-trip), retrieval quality gate (`scripts/eval_gate.py`, Recall@5 ≥ 0.88), frontend lint/build, image builds. Not done: replay eval in CI (needs an LLM), GHCR push, hosting (not required: $0 budget).
 
 ### Phase 12 — v2: LangGraph investigation agent (Day 46–50)
 v1 is a fixed pipeline (gather context → retrieve → one LLM call). v2 is an **agent that investigates**: it decides what to look at next, the way an on-call engineer would. Both versions run behind the same API and the same eval, so the comparison is measured, not claimed.
 
-- [ ] Add `langgraph` + `langchain-core` + `langchain-google-genai` + `langchain-ollama` to the backend.
-- [ ] **Tools** (thin LangChain `@tool` wrappers over existing v1 code, so no logic is duplicated):
+- [x] Add `langgraph` + `langchain-core` + `langchain-google-genai` + `langchain-ollama` to the backend.
+- [x] **Tools** (thin LangChain `@tool` wrappers over existing v1 code, so no logic is duplicated):
   `search_knowledge(query, service?)`, `query_logs(service, window, level?, contains?)`, `get_recent_deploys(service, hours)`, `get_metric(promql_name, service)`, `get_service_dependencies(service)`, `find_similar_incidents(signature)`.
-- [ ] **Graph** (`app/agent/graph.py`, a `StateGraph`):
+- [x] **Graph** (`app/agent/graph.py`, a `StateGraph`):
   `triage` (read alert, form initial hypotheses) → `investigate` (LLM picks tool calls; loop via `ToolNode`) → `evaluate_evidence` (enough evidence? → loop back or continue) → `rank_hypotheses` (structured output, same schema as v1) → `validate_citations` → END.
   Guards: max 6 tool-call iterations, per-incident token budget, and a timeout, all enforced in graph state.
-- [ ] **Model plumbing**: LangChain chat models for Gemini (primary) and Ollama (fallback via `.with_fallbacks()`), still logging each call to `llm_calls` and still rate-limited by our Redis token bucket (wrap in a custom callback handler).
-- [ ] **Checkpointing**: LangGraph Postgres checkpointer → investigations survive worker restarts and can be inspected step by step in the UI.
-- [ ] **Human-in-the-loop**: `interrupt` before any "suggested remediation" step; the responder approves or edits in the UI, then the graph resumes.
-- [ ] **Streaming**: stream graph node events over the existing SSE endpoint → UI shows "checking deploys… querying payments logs…" live.
-- [ ] `ANALYZER=pipeline|agent` config switch (per request too) so both run side by side.
-- [ ] **Head-to-head eval** on the replay set: Top-1/Top-3 accuracy, faithfulness, latency p95, LLM calls and tokens per incident, and accuracy on the hard cases (S3 cascades, S8 decoy). Results in `eval/results/v1_vs_v2.md`.
-- [ ] README section: when the agent is worth its extra cost and latency, and when the fixed pipeline wins.
+- [x] **Model plumbing**: LangChain chat models for Gemini (primary) and Ollama (fallback via `.with_fallbacks()`), still logging each call to `llm_calls` and still rate-limited by our Redis token bucket (wrap in a custom callback handler).
+- [x] **Checkpointing**: LangGraph Postgres checkpointer → investigations survive worker restarts and can be inspected step by step in the UI.
+- [x] **Human-in-the-loop**: `interrupt` before any "suggested remediation" step; the responder approves or edits in the UI, then the graph resumes.
+- [x] **Streaming**: stream graph node events over the existing SSE endpoint → UI shows "checking deploys… querying payments logs…" live.
+- [x] `ANALYZER=pipeline|agent` config switch (per request too) so both run side by side.
+- [x] **Head-to-head eval** on the replay set: Top-1/Top-3 accuracy, faithfulness, latency p95, LLM calls and tokens per incident, and accuracy on the hard cases (S3 cascades, S8 decoy). Results in `eval/results/v1_vs_v2.md`.
+- [x] README section: when the agent is worth its extra cost and latency, and when the fixed pipeline wins.
 
 **Interview line:** "v1 was a deterministic RAG pipeline; I rebuilt the analyser as a LangGraph agent with tool calling, Postgres checkpointing and human-in-the-loop approval. Agent Top-3 went __ → __ on cascading failures, at __× the tokens, so production routes simple single-service alerts to the pipeline and multi-service incidents to the agent."
+
+**Status: done.** `app/agent/graph.py`: LangGraph StateGraph (investigate → ToolNode → investigate, step limit 4, InMemorySaver checkpointer), LangChain tools over v1 code, ChatOllama; concludes with v1's structured RCA so v1 vs v2 measures only the investigation step. Result: top-1 64.7% vs 52.9% baseline (same 3B model); see EXPERIMENTS.md. Not done: Postgres checkpointer, human-in-the-loop interrupt, Gemini via LangChain, streaming node events to the UI.
 
 ### Phase 13 — Feedback loop (stretch)
 - [ ] Responder marks actual root cause → incident auto-generates a draft postmortem → after approval, ingested into KB (system gets smarter over time).

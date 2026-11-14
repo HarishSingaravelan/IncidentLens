@@ -1,0 +1,1710 @@
+{
+ "config": {
+  "name": "e9_llama3_8b",
+  "description": "E9: llama3 8B generates (vs llama3.2 3B); judged by llama3 8B as well",
+  "suites": [
+   "replay"
+  ],
+  "retrieval": {
+   "mode": "hybrid",
+   "k": 8,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": false,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "analysis_retrieval": {
+   "mode": "hybrid",
+   "k": 6,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": true,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "llm": {
+   "provider": "ollama",
+   "model": "llama3:latest"
+  },
+  "judge": {
+   "provider": "ollama",
+   "model": "llama3:latest"
+  },
+  "replay_cases": "*"
+ },
+ "meta": {
+  "git_sha": "7e6fc7d",
+  "started_at": "2026-11-14T00:31:39+00:00",
+  "cache": {
+   "generator": "0 hit / 17 miss",
+   "judge": "0 hit / 17 miss"
+  }
+ },
+ "headline": {
+  "top1_accuracy": 0.5882352941176471,
+  "top3_accuracy": 0.8823529411764706,
+  "decoy_top1_accuracy": 0.625,
+  "context_recall": 0.5441176470588235,
+  "citation_validity": 1.0,
+  "faithfulness": 0.9705882352941176,
+  "latency_p95_ms": 58192.0,
+  "replay_cases": 17
+ },
+ "results": {
+  "replay": {
+   "overall": {
+    "n": 17,
+    "top1_accuracy": 0.5882352941176471,
+    "top3_accuracy": 0.8823529411764706,
+    "decoy_top1_accuracy": 0.625,
+    "context_recall": 0.5441176470588235,
+    "citation_validity": 1.0,
+    "faithfulness": 0.9705882352941176,
+    "degraded": 0,
+    "llm_latency_p50_ms": 46964.0,
+    "llm_latency_p95_ms": 58192.0,
+    "prompt_tokens_mean": 2834.8823529411766
+   },
+   "by_scenario": {
+    "S1": {
+     "n": 3,
+     "top1": 1.0,
+     "top3": 1.0
+    },
+    "S2": {
+     "n": 3,
+     "top1": 0.6666666666666666,
+     "top3": 1.0
+    },
+    "S3": {
+     "n": 3,
+     "top1": 0.0,
+     "top3": 0.6666666666666666
+    },
+    "S4": {
+     "n": 2,
+     "top1": 1.0,
+     "top3": 1.0
+    },
+    "S5": {
+     "n": 3,
+     "top1": 1.0,
+     "top3": 1.0
+    },
+    "S6": {
+     "n": 2,
+     "top1": 0.0,
+     "top3": 1.0
+    },
+    "S7": {
+     "n": 1,
+     "top1": 0.0,
+     "top3": 0.0
+    }
+   },
+   "cases": [
+    {
+     "id": "S1_leak_02",
+     "scenario": "S1",
+     "label": "payments.db_pool_exhaustion",
+     "decoys": [],
+     "predicted": [
+      "payments.db_pool_exhaustion",
+      "orders.buggy_deploy",
+      "payments.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.75,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 58192,
+     "prompt_tokens": 2764,
+     "output_tokens": 512,
+     "judge_note": "supported: The evidence shows a high error rate and DB pool saturation on payments, which matches the symptoms described in the runbook K1, supporting the hypothesis that the payments service's database connections were exhausted due to a leak or a long-running query.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "DBPoolSaturated. payments. payments: DB pool 100% in use. Almost every database connection of payments is checked out; new queries will queue and time out. QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError. slow query still running",
+      "hypotheses": [
+       {
+        "cause": "The payments service's database connections were exhausted due to a leak or a long-running query, causing the DB pool to become saturated.",
+        "reasoning": "The evidence shows a high error rate and DB pool saturation on payments, with a p95 latency jump to 2.95s. This pattern matches the symptoms described in the runbook K1.",
+        "label": "payments.db_pool_exhaustion",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x735: QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 [sqlalchemy.exc.TimeoutError]"
+         },
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: DBPoolSaturated] DBPoolSaturated [orders, payments, inventory]\nFires when more than 90% of a service's database connections are checked out for 30 seconds. Pool sizes: orders 10, payments 8, inventory 5. Acquire timeout is 2 s in all services.\n\nSymptoms\n- Requests block waiting for a connection, then fail with:\n  `sqlalchemy.exc.TimeoutError: QueuePool limit of size N overflow 0 reached, connection timed out, timeout 2.00`\n- p95 latency for the service jumps to about 2 s (the acquire timeout).\n- Callers see `upstream <service> returned 500`."
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to the orders service introduced a bug or configuration change that caused the payments service to become slow or unresponsive.",
+        "reasoning": "The deploys to the orders service around the time of the incident could have introduced a bug or configuration change that affected the payments service. However, this hypothesis is less confident due to the lack of direct evidence.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 62.4 min before the first alert (sha f68956e, by aisha.r, relation to payments: caller): Tidy health check handler. Diff: app.py: healthz returns version (+3 -2)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 67.9 min before the first alert (sha a3058cd, by aisha.r, relation to payments: caller): Refactor metrics middleware labels. Diff: middleware.py: use route template instead of raw path (+12 -9)"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 73 min before the first alert (sha 83d2e9c, by lena.k, relation to payments: caller): Add request_id to error response bodies. Diff: common/errors.py: include request_id in JSON error payload (+6 -1)"
+         },
+         {
+          "id": "D4",
+          "kind": "deploy",
+          "text": "orders deployed 78.4 min before the first alert (sha 3d0e877, by diego.m, relation to payments: caller): Add request_id to error response bodies. Diff: common/errors.py: include request_id in JSON error payload (+6 -1)"
+         }
+        ]
+       },
+       {
+        "cause": "The payment-provider external dependency experienced a timeout or outage, causing the payments service to become slow or unresponsive.",
+        "reasoning": "The evidence shows a relayed error from the payment-provider, which could indicate an upstream timeout or outage. However, this hypothesis is less confident due to the lack of direct evidence.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "orders error x735: upstream payments returned 500 for POST http://payments:8000/charge [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S1_leak_04",
+     "scenario": "S1",
+     "label": "payments.db_pool_exhaustion",
+     "decoys": [],
+     "predicted": [
+      "payments.db_pool_exhaustion",
+      "orders.buggy_deploy",
+      "payments.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.75,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 57551,
+     "prompt_tokens": 2768,
+     "output_tokens": 532,
+     "judge_note": "supported: The evidence shows a `DBPoolSaturated` alert and a `sqlalchemy.exc.TimeoutError` error message, which directly supports the hypothesis that the database connection pool was exhausted.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "DBPoolSaturated. payments. payments: DB pool 100% in use. Almost every database connection of payments is checked out; new queries will queue and time out. QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError. slow query still running",
+      "hypotheses": [
+       {
+        "cause": "The payments service's database connection pool was exhausted due to a leak or a bad change, causing requests to timeout and fail.",
+        "reasoning": "The `DBPoolSaturated` alert on payments, combined with the `sqlalchemy.exc.TimeoutError` error message, suggests a database connection pool exhaustion. The high error rate and latency on payments also support this hypothesis.",
+        "label": "payments.db_pool_exhaustion",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "A1",
+          "kind": "alert",
+          "text": "DBPoolSaturated on payments (critical) since 21:57:42 UTC: payments: DB pool 100% in use"
+         },
+         {
+          "id": "A3",
+          "kind": "alert",
+          "text": "HighErrorRate on payments (critical) since 21:57:49 UTC: payments: 68.75% of requests failing"
+         },
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x199: QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 [sqlalchemy.exc.TimeoutError]"
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to the orders service introduced a bug that caused a high error rate and latency, which propagated to the payments and gateway services.",
+        "reasoning": "The high error rate and latency on orders, combined with the recent deploys to the orders service, suggest a bug was introduced. The errors on payments and gateway services also support this hypothesis.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.5,
+        "evidence": [
+         {
+          "id": "A4",
+          "kind": "alert",
+          "text": "HighErrorRate on orders (critical) since 21:57:54 UTC: orders: 18.19% of requests failing"
+         },
+         {
+          "id": "A5",
+          "kind": "alert",
+          "text": "HighLatencyP95 on orders (warning) since 21:57:54 UTC: orders: p95 latency 2.725s"
+         },
+         {
+          "id": "A7",
+          "kind": "alert",
+          "text": "HighErrorRate on gateway (critical) since 21:57:54 UTC: gateway: 19.9% of requests failing"
+         },
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 57.2 min before the first alert (sha f68956e, by aisha.r, relation to payments: caller): Tidy health check handler. Diff: app.py: healthz returns version (+3 -2)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 62.7 min before the first alert (sha a3058cd, by aisha.r, relation to payments: caller): Refactor metrics middleware labels. Diff: middleware.py: use route template instead of raw path (+12 -9)"
+         }
+        ]
+       },
+       {
+        "cause": "The payment-provider external dependency is slow or down, causing timeouts and errors on the payments and gateway services.",
+        "reasoning": "The `UpstreamError` error message on payments and gateway services, combined with the recent incidents on the payment-provider, suggest an upstream timeout. However, this hypothesis is less likely due to the lack of direct evidence.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "A3",
+          "kind": "alert",
+          "text": "HighErrorRate on payments (critical) since 21:57:49 UTC: payments: 68.75% of requests failing"
+         },
+         {
+          "id": "A7",
+          "kind": "alert",
+          "text": "HighErrorRate on gateway (critical) since 21:57:54 UTC: gateway: 19.9% of requests failing"
+         },
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "orders error x199: upstream payments returned 500 for POST http://payments:8000/charge [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S1_leak_06_decoy",
+     "scenario": "S1",
+     "label": "payments.db_pool_exhaustion",
+     "decoys": [
+      "gateway"
+     ],
+     "predicted": [
+      "payments.db_pool_exhaustion",
+      "orders.buggy_deploy",
+      "payments.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.75,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 50273,
+     "prompt_tokens": 2784,
+     "output_tokens": 478,
+     "judge_note": "supported: The evidence IDs L1 and K1 provide direct support for the hypothesis, as they both describe a database connection pool issue, including a timeout error and a saturated pool.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "DBPoolSaturated. payments. payments: DB pool 100% in use. Almost every database connection of payments is checked out; new queries will queue and time out. QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError. slow query still running",
+      "hypotheses": [
+       {
+        "cause": "The payments service's database connection pool was exhausted due to a leak or long-running transactions.",
+        "reasoning": "The `DBPoolSaturated` alert and high error rates on payments suggest a database connection pool issue. The evidence IDs L1 and K1 support this hypothesis.",
+        "label": "payments.db_pool_exhaustion",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x1102: QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 [sqlalchemy.exc.TimeoutError]"
+         },
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: DBPoolSaturated] DBPoolSaturated [orders, payments, inventory]\nFires when more than 90% of a service's database connections are checked out for 30 seconds. Pool sizes: orders 10, payments 8, inventory 5. Acquire timeout is 2 s in all services.\n\nSymptoms\n- Requests block waiting for a connection, then fail with:\n  `sqlalchemy.exc.TimeoutError: QueuePool limit of size N overflow 0 reached, connection timed out, timeout 2.00`\n- p95 latency for the service jumps to about 2 s (the acquire timeout).\n- Callers see `upstream <service> returned 500`."
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to the orders service introduced a bug or configuration change that caused the payments service to become unresponsive.",
+        "reasoning": "The recent deploys to the orders service may have introduced a bug or configuration change that affected the payments service. The evidence IDs D1, D2, and D3 support this hypothesis.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 67.4 min before the first alert (sha f68956e, by aisha.r, relation to payments: caller): Tidy health check handler. Diff: app.py: healthz returns version (+3 -2)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 72.9 min before the first alert (sha a3058cd, by aisha.r, relation to payments: caller): Refactor metrics middleware labels. Diff: middleware.py: use route template instead of raw path (+12 -9)"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 77.9 min before the first alert (sha 83d2e9c, by lena.k, relation to payments: caller): Add request_id to error response bodies. Diff: common/errors.py: include request_id in JSON error payload (+6 -1)"
+         }
+        ]
+       },
+       {
+        "cause": "The payment-provider external dependency experienced a timeout or outage, causing the payments service to become unresponsive.",
+        "reasoning": "The `UpstreamTimeouts` error and the payment-provider outage in the past incident support this hypothesis.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "orders error x1102: upstream payments returned 500 for POST http://payments:8000/charge [shop.common.UpstreamError] (relayed error from a dependency)"
+         },
+         {
+          "id": "K6",
+          "kind": "knowledge",
+          "text": "[runbook: Payment provider outage] Payment provider outage [payments] > Recognise it\n- `UpstreamTimeouts` with `upstream=\"payment-provider\"` on payments.\n- payments logs: `upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges)`\n- payments p95 latency sits at about 2 s; orders shows `upstream payments returned 504` / `502`.\n- **No** DB pool saturation and **no** new exception types in payments. That distinguishes it from a payments bug.\n- Usually independent of our deploys. If a deploy happened around the same time, check whether it touched the provider client before blaming it."
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S2_badcfg",
+     "scenario": "S2",
+     "label": "orders.bad_config_deploy",
+     "decoys": [],
+     "predicted": [
+      "orders.bad_config_deploy",
+      "orders.memory_leak",
+      "inventory.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.4,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 51498,
+     "prompt_tokens": 2857,
+     "output_tokens": 469,
+     "judge_note": "supported: The evidence shows a change to the INVENTORY_URL environment variable, which matches the hypothesis's claim that a recent deploy changed the URL of the inventory service.",
+     "extra": {
+      "primary_service": "orders",
+      "retrieval_query": "UpstreamConnectionErrors. orders. upstream inventory. orders: cannot connect to inventory. orders fails to open connections to inventory (4.923/s). cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed shop.common.UpstreamError. QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError",
+      "hypotheses": [
+       {
+        "cause": "A recent deploy in the orders service changed the URL of the inventory service, causing the orders service to fail when trying to connect to it.",
+        "reasoning": "The deploy log shows a change to the INVENTORY_URL environment variable, which would cause the orders service to fail when trying to connect to the inventory service.",
+        "label": "orders.bad_config_deploy",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 0.6 min before the first alert (sha 8f91513, by diego.m, relation to orders: same): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       },
+       {
+        "cause": "The orders service is experiencing a memory leak, causing it to consume more memory than expected and leading to errors.",
+        "reasoning": "The resident memory metric shows a significant increase in memory usage by the orders service, which could indicate a memory leak.",
+        "label": "orders.memory_leak",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "M8",
+          "kind": "metric",
+          "text": "resident memory: gateway=62MiB, inventory=59MiB, orders=65MiB, payments=61MiB"
+         }
+        ]
+       },
+       {
+        "cause": "The inventory service is experiencing a slow response time, causing the orders service to timeout when trying to connect to it.",
+        "reasoning": "The error logs show that the orders service is timing out when trying to connect to the inventory service, which could indicate a slow response time.",
+        "label": "inventory.upstream_timeout",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x387: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "orders error x266: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed [shop.common.UpstreamError]"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S2_badcfg_after_gw",
+     "scenario": "S2",
+     "label": "orders.bad_config_deploy",
+     "decoys": [
+      "gateway"
+     ],
+     "predicted": [
+      "orders.upstream_timeout",
+      "orders.bad_config_deploy",
+      "orders.memory_leak"
+     ],
+     "top1": false,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.2,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 49590,
+     "prompt_tokens": 2718,
+     "output_tokens": 437,
+     "judge_note": "supported: The evidence shows that all connection attempts to the upstream inventory service failed, which supports the hypothesis that orders cannot connect to upstream inventory.",
+     "extra": {
+      "primary_service": "orders",
+      "retrieval_query": "ServiceCrashLooping. orders. orders: restarted 2 times in 5m. orders process keeps restarting (OOM kill or crash on startup). cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed shop.common.UpstreamError. QueuePool limit of size 8 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError",
+      "hypotheses": [
+       {
+        "cause": "orders cannot connect to upstream inventory at http://inventory:8080/items",
+        "reasoning": "The orders service is unable to connect to the upstream inventory service, resulting in a crash loop. This is supported by the error logs showing connection attempts to inventory failed.",
+        "label": "orders.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x1534: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x729: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed [shop.common.UpstreamError]"
+         }
+        ]
+       },
+       {
+        "cause": "recent deploy changed configuration or URL for orders or inventory",
+        "reasoning": "A recent deploy may have changed the configuration or URL for orders or inventory, causing the connection issue. This is supported by the deploy history showing changes to the orders service configuration.",
+        "label": "orders.bad_config_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 0.1 min before the first alert (sha dd41a4a, by tom.b, relation to orders: same): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 5.5 min before the first alert (sha 8f91513, by diego.m, relation to orders: same): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       },
+       {
+        "cause": "memory leak or exhaustion in the orders service",
+        "reasoning": "The orders service may be experiencing a memory leak or exhaustion, causing it to restart frequently. This is supported by the metrics showing high memory usage and process restarts.",
+        "label": "orders.memory_leak",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "M8",
+          "kind": "metric",
+          "text": "resident memory: gateway=60MiB, inventory=59MiB, orders=66MiB, payments=61MiB"
+         },
+         {
+          "id": "M9",
+          "kind": "metric",
+          "text": "process restarts (10m): gateway=1, orders=3"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S2_badcfg_after_pay",
+     "scenario": "S2",
+     "label": "orders.bad_config_deploy",
+     "decoys": [
+      "payments"
+     ],
+     "predicted": [
+      "orders.bad_config_deploy",
+      "orders.memory_leak",
+      "orders.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.2,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 46964,
+     "prompt_tokens": 2585,
+     "output_tokens": 495,
+     "judge_note": "supported: The evidence shows the orders service trying to connect to the inventory service with the new port, which supports the hypothesis that the recent deploy changing the upstream port is the root cause of the issue.",
+     "extra": {
+      "primary_service": "orders",
+      "retrieval_query": "ServiceCrashLooping. orders. orders: restarted 2 times in 5m. orders process keeps restarting (OOM kill or crash on startup). cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "orders service unable to connect to inventory service due to recent deploy changing upstream port",
+        "reasoning": "The recent deploy changed the upstream port for the orders service, which is causing it to fail to connect to the inventory service. This is supported by evidence L1, which shows the orders service trying to connect to the inventory service with the new port.",
+        "label": "orders.bad_config_deploy",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x2513: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 0.1 min before the first alert (sha f9cc3ba, by tom.b, relation to orders: same): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       },
+       {
+        "cause": "orders service experiencing a memory leak, causing it to restart frequently",
+        "reasoning": "The orders service has been restarting frequently, which could be indicative of a memory leak. This is supported by evidence M8, which shows the orders service using a significant amount of memory, and evidence M9, which shows the orders service restarting frequently.",
+        "label": "orders.memory_leak",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "M8",
+          "kind": "metric",
+          "text": "resident memory: gateway=61MiB, inventory=59MiB, orders=65MiB, payments=58MiB"
+         },
+         {
+          "id": "M9",
+          "kind": "metric",
+          "text": "process restarts (10m): gateway=1, orders=4, payments=1"
+         }
+        ]
+       },
+       {
+        "cause": "orders service experiencing a connectivity issue with the inventory service",
+        "reasoning": "The orders service is having trouble connecting to the inventory service, which could be due to a connectivity issue. This is supported by evidence L2 and L3, which show the orders service trying to connect to the inventory service but failing.",
+        "label": "orders.upstream_timeout",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x945: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "orders error x3: cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed [shop.common.UpstreamError]"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S3_lat_1500",
+     "scenario": "S3",
+     "label": "inventory.latency_cascade",
+     "decoys": [],
+     "predicted": [
+      "orders.bad_config_deploy",
+      "orders.buggy_deploy",
+      "inventory.latency_cascade"
+     ],
+     "top1": false,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.4,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 54433,
+     "prompt_tokens": 2847,
+     "output_tokens": 510,
+     "judge_note": "supported: The evidence shows that the deploy changed the configuration to point to a different port for inventory, and both orders error x2048 and x791 are related to upstream inventory, which failed to connect. This supports the hypothesis that the deploy changed the configuration to point to a different port for inventory, causing connection attempts to fail.",
+     "extra": {
+      "primary_service": "inventory",
+      "retrieval_query": "HighLatencyP95. inventory. inventory: p95 latency 1.98s. 95th percentile latency for inventory is above 1s. cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "A recent deploy in orders changed the configuration to point to a different port for inventory, causing connection attempts to fail.",
+        "reasoning": "The deploy changed the configuration to point to a different port for inventory, causing connection attempts to fail. This is supported by the evidence that shows orders error x2048 and x791, both related to upstream inventory.",
+        "label": "orders.bad_config_deploy",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x2048: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x791: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 6.1 min before the first alert (sha f9cc3ba, by tom.b, relation to inventory: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy in orders introduced a bug that causes the service to become slow and unresponsive.",
+        "reasoning": "The deploy may have introduced a bug that causes the orders service to become slow and unresponsive. This is supported by the evidence that shows gateway error x7 and x5, both related to upstream orders.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "gateway error x7: cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "gateway error x5: cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L5",
+          "kind": "log",
+          "text": "gateway error x4: cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 3.6 min before the first alert (sha ca7f57f, by lena.k, relation to inventory: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         }
+        ]
+       },
+       {
+        "cause": "The inventory service is experiencing a latency cascade due to a recent deploy or configuration change.",
+        "reasoning": "The latency cascade may have started with a recent deploy or configuration change in the inventory service. This is supported by the evidence that shows high latency on inventory and its propagation to orders and gateway.",
+        "label": "inventory.latency_cascade",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: HighLatencyP95] HighLatencyP95 [gateway, orders, payments, inventory]\nFires when the 95th percentile request latency of a service is above 1 second for 30 seconds.\n\nImpact\nSlow product pages and checkouts. Sustained latency usually turns into errors once callers start hitting their timeouts (gateway \u2192 orders 5s/8s, orders \u2192 inventory 3s, orders \u2192 payments 5s, payments \u2192 payment provider 2s)."
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Site-wide slowness from inventory missing index after migration] Site-wide slowness from inventory missing index after migration [inventory, orders, gateway] > Timeline (UTC)\n- 22:00 Scheduled migration `0042_stock_partitioning` runs in inventory.\n- 22:05 inventory `/reserve` p95 rises from 15 ms to 2.4 s.\n- 22:07 `HighLatencyP95` on inventory, then orders, then gateway.\n- 22:09 `UpstreamTimeouts` (orders \u2192 inventory, 3 s timeout).\n- 22:30 On-call scaled orders (no effect: orders was only waiting).\n- 22:52 `EXPLAIN` showed a seq scan on `stock`; index recreated concurrently.\n- 23:04 Latency back to baseline.\n\nRoot cause\nThe migration recreated the table but the index creation step was in a separate migration that had not been merged."
+         },
+         {
+          "id": "K3",
+          "kind": "knowledge",
+          "text": "[postmortem: Inventory overloaded after shop-redis restart emptied catalogue cache] Inventory overloaded after shop-redis restart emptied catalogue cache [orders, inventory, gateway] > Timeline (UTC)\n- 19:30 shop-redis restarted for a patch.\n- 19:30 orders logs: hundreds of `cache miss, loading catalog from inventory`.\n- 19:31 `DBPoolSaturated` (inventory), `HighLatencyP95` (inventory, orders, gateway), `CacheHitRateLow` (orders).\n- 19:33 On-call investigated inventory: no deploys, no errors besides pool timeouts.\n- 19:38 Noticed the redis restart in the change log.\n- 19:42 Traffic dipped, the cache refilled, and the stampede stopped on its own.\n\nRoot cause\nCache stampede. Concurrent misses all recomputed the same key, and a single slow load kept the key empty long enough for more misses."
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S3_lat_2500",
+     "scenario": "S3",
+     "label": "inventory.latency_cascade",
+     "decoys": [],
+     "predicted": [
+      "orders.upstream_timeout",
+      "inventory.latency_cascade",
+      "orders.bad_config_deploy"
+     ],
+     "top1": false,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.4,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 49656,
+     "prompt_tokens": 2914,
+     "output_tokens": 525,
+     "judge_note": "supported: The evidence shows multiple attempts to connect to the upstream inventory service timing out, which supports the hypothesis that the issue is with the upstream dependency.",
+     "extra": {
+      "primary_service": "inventory",
+      "retrieval_query": "HighLatencyP95. inventory. inventory: p95 latency 3.9s. 95th percentile latency for inventory is above 1s. cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed shop.common.UpstreamError. upstream inventory timed out after 3.0s (GET http://inventory:8000/items) shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "Upstream timeout: an external dependency is slow or down; calls to it time out",
+        "reasoning": "The orders service is timing out when calling the inventory service, and the gateway service is also experiencing timeouts when calling the orders service. This suggests that the issue is not with the orders service itself, but rather with the upstream dependency.",
+        "label": "orders.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x836: cannot connect to upstream inventory at http://inventory:8080/items: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x293: cannot connect to upstream inventory at http://inventory:8080/reserve: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "orders error x51: upstream inventory timed out after 3.0s (GET http://inventory:8000/items) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "orders error x19: upstream inventory timed out after 3.0s (POST http://inventory:8000/reserve) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L7",
+          "kind": "log",
+          "text": "gateway error x887: upstream orders returned 502 for GET http://orders:8000/catalog [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       },
+       {
+        "cause": "Latency cascade: a service became slow (no deploy/config cause) and slowness spreads to callers",
+        "reasoning": "The inventory service is experiencing high latency, which is causing the orders service to slow down and eventually time out. This suggests that the issue is not with a specific deploy or configuration change, but rather with the inventory service itself.",
+        "label": "inventory.latency_cascade",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: HighLatencyP95] HighLatencyP95 [gateway, orders, payments, inventory]\nFires when the 95th percentile request latency of a service is above 1 second for 30 seconds.\n\nImpact\nSlow product pages and checkouts. Sustained latency usually turns into errors once callers start hitting their timeouts (gateway \u2192 orders 5s/8s, orders \u2192 inventory 3s, orders \u2192 payments 5s, payments \u2192 payment provider 2s)."
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Site-wide slowness from inventory missing index after migration] Site-wide slowness from inventory missing index after migration [inventory, orders, gateway] > Timeline (UTC)\n- 22:00 Scheduled migration `0042_stock_partitioning` runs in inventory.\n- 22:05 inventory `/reserve` p95 rises from 15 ms to 2.4 s.\n- 22:07 `HighLatencyP95` on inventory, then orders, then gateway.\n- 22:09 `UpstreamTimeouts` (orders \u2192 inventory, 3 s timeout).\n- 22:30 On-call scaled orders (no effect: orders was only waiting).\n- 22:52 `EXPLAIN` showed a seq scan on `stock`; index recreated concurrently.\n- 23:04 Latency back to baseline.\n\nRoot cause\nThe migration recreated the table but the index creation step was in a separate migration that had not been merged."
+         },
+         {
+          "id": "K3",
+          "kind": "knowledge",
+          "text": "[runbook: HighLatencyP95] HighLatencyP95 [gateway, orders, payments, inventory] > Triage\n1. **Latency propagates upward.** If inventory is slow, orders and gateway will be slow too. Sort the firing latency alerts by position in the call chain; the deepest slow service is the likely origin.\n2. **Is the service itself slow, or waiting?** Compare its p95 with its dependencies' p95:\n   ```\n   histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[1m])))\n   ```\n   If a dependency's latency explains this service's latency, move down the chain.\n3. **Waiting on the database?** Check `db_pool_wait_seconds` and `db_pool_in_use / db_pool_size`. Pool waits mean contention or leaked connections ([db-pool-saturated](db-pool-saturated.md)).\n4. **Sudden extra load?** A cache that stops working pushes all traffic to the backing service. For inventory, check the orders cache hit rate ([cache-hit-rate-low](cache-hit-rate-low.md)).\n5. **Recent deploys** to the slow service or its callers."
+         }
+        ]
+       },
+       {
+        "cause": "Bad config deploy: a deploy changed configuration (URL, port, env var) so calls fail",
+        "reasoning": "The orders service has recently had several deploys that changed configuration variables, which could be causing the issues. However, the evidence is not strong enough to confirm this as the primary cause.",
+        "label": "orders.bad_config_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 8.7 min before the first alert (sha ca7f57f, by lena.k, relation to inventory: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 11.2 min before the first alert (sha f9cc3ba, by tom.b, relation to inventory: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 14 min before the first alert (sha 7c81e2a, by lena.k, relation to inventory: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D4",
+          "kind": "deploy",
+          "text": "orders deployed 16.5 min before the first alert (sha dd41a4a, by tom.b, relation to inventory: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S3_lat_4000_decoy",
+     "scenario": "S3",
+     "label": "inventory.latency_cascade",
+     "decoys": [
+      "orders"
+     ],
+     "predicted": [
+      "orders.latency_cascade",
+      "inventory.upstream_timeout",
+      "orders.buggy_deploy"
+     ],
+     "top1": false,
+     "top3": false,
+     "status": "ready",
+     "context_recall": 0.4,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 50954,
+     "prompt_tokens": 3008,
+     "output_tokens": 541,
+     "judge_note": "supported: The evidence shows upstream connection errors on the gateway service and timeouts on the orders service, which supports the hypothesis's claim of a latency cascade.",
+     "extra": {
+      "primary_service": "inventory",
+      "retrieval_query": "HighLatencyP95. inventory. inventory: p95 latency 9.579s. 95th percentile latency for inventory is above 1s. QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 2.00 sqlalchemy.exc.TimeoutError. upstream inventory timed out after 3.0s (GET http://inventory:8000/items) shop.common.UpstreamError. upstream inventory timed out after 3.0s (POST http://inventory:8000/reserve) shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "The orders service became slow and its callers, including the gateway service, experienced timeouts and errors.",
+        "reasoning": "The upstream connection errors on the gateway service and the timeouts on the orders service suggest a latency cascade. The high latency and error rates on the orders service also support this hypothesis.",
+        "label": "orders.latency_cascade",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "A1",
+          "kind": "alert",
+          "text": "UpstreamConnectionErrors on gateway (critical) since 22:39:12 UTC {'upstream': 'orders'}: gateway: cannot connect to orders"
+         },
+         {
+          "id": "A2",
+          "kind": "alert",
+          "text": "UpstreamTimeouts on orders (warning) since 22:39:12 UTC {'upstream': 'inventory'}: orders: calls to inventory timing out"
+         },
+         {
+          "id": "A3",
+          "kind": "alert",
+          "text": "HighLatencyP95 on orders (warning) since 22:39:14 UTC: orders: p95 latency 4.857s"
+         },
+         {
+          "id": "A4",
+          "kind": "alert",
+          "text": "HighErrorRate on orders (critical) since 22:39:14 UTC: orders: 68.89% of requests failing"
+         },
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x786: upstream inventory timed out after 3.0s (GET http://inventory:8000/items) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x296: upstream inventory timed out after 3.0s (POST http://inventory:8000/reserve) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "inventory error x100: QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 2.00 [sqlalchemy.exc.TimeoutError]"
+         }
+        ]
+       },
+       {
+        "cause": "The inventory service is slow or down, causing timeouts and errors on the orders service.",
+        "reasoning": "The timeouts on the orders service and the slow response from the inventory service suggest an upstream timeout. The past incidents and runbooks also support this hypothesis.",
+        "label": "inventory.upstream_timeout",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "A2",
+          "kind": "alert",
+          "text": "UpstreamTimeouts on orders (warning) since 22:39:12 UTC {'upstream': 'inventory'}: orders: calls to inventory timing out"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "inventory error x100: QueuePool limit of size 5 overflow 0 reached, connection timed out, timeout 2.00 [sqlalchemy.exc.TimeoutError]"
+         },
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: HighLatencyP95] HighLatencyP95 [gateway, orders, payments, inventory]\nFires when the 95th percentile request latency of a service is above 1 second for 30 seconds.\n\nImpact\nSlow product pages and checkouts. Sustained latency usually turns into errors once callers start hitting their timeouts (gateway \u2192 orders 5s/8s, orders \u2192 inventory 3s, orders \u2192 payments 5s, payments \u2192 payment provider 2s)."
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Site-wide slowness from inventory missing index after migration] Site-wide slowness from inventory missing index after migration [inventory, orders, gateway] > Timeline (UTC)\n- 22:00 Scheduled migration `0042_stock_partitioning` runs in inventory.\n- 22:05 inventory `/reserve` p95 rises from 15 ms to 2.4 s.\n- 22:07 `HighLatencyP95` on inventory, then orders, then gateway.\n- 22:09 `UpstreamTimeouts` (orders \u2192 inventory, 3 s timeout).\n- 22:30 On-call scaled orders (no effect: orders was only waiting).\n- 22:52 `EXPLAIN` showed a seq scan on `stock`; index recreated concurrently.\n- 23:04 Latency back to baseline.\n\nRoot cause\nThe migration recreated the table but the index creation step was in a separate migration that had not been merged."
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to the orders service caused a bug or configuration issue, leading to timeouts and errors.",
+        "reasoning": "The recent deploys to the orders service and the changes to its configuration and dependencies suggest a potential bug or configuration issue. However, this hypothesis is less likely given the other evidence.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 0.7 min before the first alert (sha 462c1b9, by aisha.r, relation to inventory: caller): Add type hints to handlers. Diff: handlers/*.py: typing only, no behaviour change (+40 -38)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 13.7 min before the first alert (sha ca7f57f, by lena.k, relation to inventory: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 16.2 min before the first alert (sha f9cc3ba, by tom.b, relation to inventory: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         },
+         {
+          "id": "D4",
+          "kind": "deploy",
+          "text": "orders deployed 19 min before the first alert (sha 7c81e2a, by lena.k, relation to inventory: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D5",
+          "kind": "deploy",
+          "text": "orders deployed 21.5 min before the first alert (sha dd41a4a, by tom.b, relation to inventory: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S4_leak",
+     "scenario": "S4",
+     "label": "gateway.memory_leak",
+     "decoys": [],
+     "predicted": [
+      "gateway.memory_leak",
+      "gateway.memory_leak",
+      "orders.upstream_timeout"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.75,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 33467,
+     "prompt_tokens": 2806,
+     "output_tokens": 434,
+     "judge_note": "supported: The evidence shows a steady linear growth in memory usage proportional to traffic, which is a common characteristic of memory leaks. Additionally, the recent deploy added an in-process cache or registry, which is a common cause of memory leaks.",
+     "extra": {
+      "primary_service": "gateway",
+      "retrieval_query": "MemoryHigh. gateway. gateway: RSS 202.5MiB. gateway resident memory is above 180MiB (container limit 256MiB). memory usage high. cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed shop.common.UpstreamError. upstream inventory timed out after 3.0s (GET http://inventory:8000/items) shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "The gateway service has a memory leak due to a recent deploy that added an in-process cache or registry.",
+        "reasoning": "The recent deploy added an in-process cache or registry, which is a common cause of memory leaks. The memory usage is high and growing linearly, indicating a leak.",
+        "label": "gateway.memory_leak",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "gateway deployed 1.6 min before the first alert (sha eb6b8b7, by aisha.r, relation to gateway: same): Memoise rendered product catalogue per session. Diff: gateway/products.py: add in-process _response_cache dict keyed by session; flag FEATURE_RESPONSE_CACHE=true (+22 -1)"
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[runbook: MemoryHigh] MemoryHigh [gateway] > Triage\n1. **Shape of the memory curve:**\n   ```\n   process_resident_memory_bytes{service=\"gateway\"}\n   ```\n   - Steady linear growth proportional to traffic, falling to baseline only on restart \u2192 **leak** (something retained per request).\n   - Sudden step \u2192 a large one-off allocation (big response, batch job).\n   - Sawtooth that resets every few minutes \u2192 leak plus OOM kills; [crash-looping](crash-looping.md) will fire next.\n2. The gateway logs `memory usage high` with `rss_mb` and `usage_pct` every 10 s once it is above 70% of the limit.\n3. **What changed?** A leak almost always comes with a deploy: new caches, memoisation, global lists or dicts, per-request objects registered on a long-lived structure. Read the diff summaries of recent gateway deploys for anything that *stores* data (cache, memoise, registry, buffer) without eviction or a size bound."
+         }
+        ]
+       },
+       {
+        "cause": "The gateway service is experiencing high memory usage due to a recent deploy that increased log sampling for the checkout path.",
+        "reasoning": "The recent deploy increased log sampling for the checkout path, which could be causing the high memory usage. However, this is less likely to be the cause given the linear growth of memory usage.",
+        "label": "gateway.memory_leak",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "D4",
+          "kind": "deploy",
+          "text": "gateway deployed 37.8 min before the first alert (sha ffb5137, by tom.b, relation to gateway: same): Increase log sampling for checkout path. Diff: config: SUCCESS_LOG_SAMPLE 0.05 -> 0.1"
+         }
+        ]
+       },
+       {
+        "cause": "The orders service is experiencing high latency and errors, causing the gateway service to timeout and return errors.",
+        "reasoning": "The orders service is experiencing high latency and errors, which is causing the gateway service to timeout and return errors. However, this is less likely to be the cause given the high memory usage and linear growth.",
+        "label": "orders.upstream_timeout",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "orders error x1640: upstream inventory timed out after 3.0s (GET http://inventory:8000/items) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x583: upstream inventory timed out after 3.0s (POST http://inventory:8000/reserve) [shop.common.UpstreamError]"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S4_leak_after_orders",
+     "scenario": "S4",
+     "label": "gateway.memory_leak",
+     "decoys": [
+      "orders"
+     ],
+     "predicted": [
+      "gateway.memory_leak",
+      "gateway.memory_leak",
+      "gateway.bad_config_deploy"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.75,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 35473,
+     "prompt_tokens": 2661,
+     "output_tokens": 463,
+     "judge_note": "supported: The evidence shows that memoisation and caching were introduced in the recent deploys, which supports the hypothesis that a cache or registry is causing memory leaks.",
+     "extra": {
+      "primary_service": "gateway",
+      "retrieval_query": "MemoryHigh. gateway. gateway: RSS 207.8MiB. gateway resident memory is above 180MiB (container limit 256MiB). memory usage high. cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream orders at http://orders:8000/orders: All connection attempts failed shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "A recent deploy to the gateway service introduced a cache or registry that is causing memory leaks.",
+        "reasoning": "The recent deploys to the gateway service mention memoisation and caching, which could be causing memory leaks. The memory usage is high and the errors are related to the orders service, which suggests that the issue is in the gateway service.",
+        "label": "gateway.memory_leak",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "gateway deployed 1.5 min before the first alert (sha 5e56bda, by marcus.w, relation to gateway: same): Memoise rendered product catalogue per session. Diff: gateway/products.py: add in-process _response_cache dict keyed by session; flag FEATURE_RESPONSE_CACHE=true (+22 -1)"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "gateway deployed 9.1 min before the first alert (sha eb6b8b7, by aisha.r, relation to gateway: same): Memoise rendered product catalogue per session. Diff: gateway/products.py: add in-process _response_cache dict keyed by session; flag FEATURE_RESPONSE_CACHE=true (+22 -1)"
+         }
+        ]
+       },
+       {
+        "cause": "A memory leak in the gateway service is causing high memory usage and errors connecting to the orders service.",
+        "reasoning": "The memory usage is high and the errors are related to the orders service, which suggests that the issue is in the gateway service. The recent deploys to the gateway service mention memoisation and caching, which could be causing memory leaks.",
+        "label": "gateway.memory_leak",
+        "confidence": 0.7,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "gateway warning x10: memory usage high"
+         },
+         {
+          "id": "M7",
+          "kind": "metric",
+          "text": "resident memory: gateway=66MiB, inventory=62MiB, orders=64MiB, payments=58MiB"
+         }
+        ]
+       },
+       {
+        "cause": "A deploy to the gateway service changed the orders service URL or port, causing errors connecting to the orders service.",
+        "reasoning": "The errors are related to the orders service, which suggests that the issue is in the gateway service. The recent deploys to the gateway service mention changes to the orders service URL or port, which could be causing errors.",
+        "label": "gateway.bad_config_deploy",
+        "confidence": 0.5,
+        "evidence": [
+         {
+          "id": "K5",
+          "kind": "knowledge",
+          "text": "[postmortem: Shop offline after gateway deployed with wrong orders port] Shop offline after gateway deployed with wrong orders port [gateway] > Summary\nFor 9 minutes every request to the shop returned 502. A gateway deploy set `ORDERS_URL=http://orders:8080` while orders listens on 8000.\n\nTimeline (UTC)\n- 09:00 Deploy `gateway v1.22.0`: \"Align service ports with new platform defaults\".\n- 09:00 gateway logs: `cannot connect to upstream orders at http://orders:8080/catalog: [Errno 111] Connection refused`.\n- 09:01 `UpstreamConnectionErrors` (gateway \u2192 orders), `HighErrorRate` (gateway).\n- 09:05 Rollback started.\n- 09:09 Recovered."
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S5_provider",
+     "scenario": "S5",
+     "label": "payments.upstream_timeout",
+     "decoys": [],
+     "predicted": [
+      "payments.upstream_timeout",
+      "orders.buggy_deploy",
+      "payments.memory_leak"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 1.0,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 38627,
+     "prompt_tokens": 3040,
+     "output_tokens": 481,
+     "judge_note": "supported: The evidence shows high latency, upstream timeouts, and high error rates on the payments service, which are all consistent with the hypothesis that the payment-provider is experiencing a regional outage. The past incidents and runbooks also support this hypothesis.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "UpstreamTimeouts. payments. upstream payment-provider. payments: calls to payment-provider timing out. payments sees 2.099 timeouts/s calling payment-provider. upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) shop.common.UpstreamError. cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed shop.common.UpstreamError. memory usage high",
+      "hypotheses": [
+       {
+        "cause": "The payment-provider is experiencing a regional outage, causing timeouts and errors in the payments service, which in turn affects the gateway and orders services.",
+        "reasoning": "The high latency and error rates on the payments service, combined with the upstream timeouts and relayed errors, suggest an issue with the payment-provider. The similar past incidents and runbooks also support this hypothesis.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "A1",
+          "kind": "alert",
+          "text": "HighLatencyP95 on payments (warning) since 22:59:14 UTC: payments: p95 latency 2.919s"
+         },
+         {
+          "id": "A2",
+          "kind": "alert",
+          "text": "UpstreamTimeouts on payments (warning) since 22:59:17 UTC {'upstream': 'payment-provider'}: payments: calls to payment-provider timing out"
+         },
+         {
+          "id": "A3",
+          "kind": "alert",
+          "text": "HighErrorRate on payments (critical) since 22:59:19 UTC: payments: 68.85% of requests failing"
+         },
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x236: upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: Payment provider outage] Payment provider outage [payments] > Recognise it\n- `UpstreamTimeouts` with `upstream=\"payment-provider\"` on payments.\n- payments logs: `upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges)`\n- payments p95 latency sits at about 2 s; orders shows `upstream payments returned 504` / `502`.\n- **No** DB pool saturation and **no** new exception types in payments. That distinguishes it from a payments bug.\n- Usually independent of our deploys. If a deploy happened around the same time, check whether it touched the provider client before blaming it."
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Checkout down during payment provider regional outage] Checkout down during payment provider regional outage [payments, orders, gateway] > Summary\nThe payment provider's EU region stopped responding. Every charge timed out after 2 s, so all checkouts failed for 38 minutes. Browsing was unaffected.\n\nTimeline (UTC)\n- 17:42 First `upstream payment-provider timed out after 2.0s` in payments logs.\n- 17:43 `UpstreamTimeouts` (payments \u2192 payment-provider), `HighErrorRate` (payments, orders, gateway).\n- 17:48 Provider status page shows \"Investigating: elevated latency in EU\".\n- 17:50 Customer status banner posted.\n- 18:20 Provider recovers; error rate back to baseline at 18:20.\n\nRoot cause\nExternal. Provider regional failure."
+         }
+        ]
+       },
+       {
+        "cause": "A deploy to the orders service introduced a bug or configuration change that caused the payments service to timeout and error.",
+        "reasoning": "Although there were recent deploys to the orders service, the evidence suggests that the issue is more likely related to the payment-provider outage rather than a deploy-related bug.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "payments deployed 36.2 min before the first alert (sha 8a1cbda, by tom.b, relation to payments: same): Increase log sampling for checkout path. Diff: config: SUCCESS_LOG_SAMPLE 0.05 -> 0.1"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 8.2 min before the first alert (sha b53c1dd, by aisha.r, relation to payments: caller): Tidy health check handler. Diff: app.py: healthz returns version (+3 -2)"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "orders deployed 20.7 min before the first alert (sha 462c1b9, by aisha.r, relation to payments: caller): Add type hints to handlers. Diff: handlers/*.py: typing only, no behaviour change (+40 -38)"
+         },
+         {
+          "id": "D4",
+          "kind": "deploy",
+          "text": "orders deployed 33.7 min before the first alert (sha ca7f57f, by lena.k, relation to payments: caller): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D5",
+          "kind": "deploy",
+          "text": "orders deployed 36.2 min before the first alert (sha f9cc3ba, by tom.b, relation to payments: caller): Align upstream ports with new platform defaults. Diff: config/orders.env: INVENTORY_URL http://inventory:8000 -> http://inventory:8080; PAYMENTS_URL unchanged"
+         }
+        ]
+       },
+       {
+        "cause": "The payments service is experiencing a memory leak or exhaustion, causing timeouts and errors.",
+        "reasoning": "Although the memory usage is high, there is no clear evidence of a memory leak or exhaustion causing the timeouts and errors.",
+        "label": "payments.memory_leak",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "M8",
+          "kind": "metric",
+          "text": "resident memory: gateway=61MiB, inventory=62MiB, orders=66MiB, payments=60MiB"
+         },
+         {
+          "id": "M9",
+          "kind": "metric",
+          "text": "process restarts (10m): gateway=3, orders=1"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S5_provider_decoy_orders",
+     "scenario": "S5",
+     "label": "payments.upstream_timeout",
+     "decoys": [
+      "orders"
+     ],
+     "predicted": [
+      "payments.upstream_timeout",
+      "orders.latency_cascade",
+      "gateway.latency_cascade"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 1.0,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 36966,
+     "prompt_tokens": 2975,
+     "output_tokens": 469,
+     "judge_note": "supported: The evidence shows UpstreamTimeouts on payments since 23:04:12 UTC, which suggests that the payment-provider is slow or down, causing timeouts on payments. This is consistent with the hypothesis.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "UpstreamTimeouts. payments. upstream payment-provider. payments: calls to payment-provider timing out. payments sees 2.491 timeouts/s calling payment-provider. upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) shop.common.UpstreamError. cannot connect to upstream orders at http://orders:8000/catalog: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream orders at http://orders:8000/catalog: [Errno -2] Name or service not known shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "The payment-provider is slow or down, causing timeouts on payments, which in turn cause timeouts on gateway and orders.",
+        "reasoning": "The `UpstreamTimeouts` alert on payments and the log signature `upstream payment-provider timed out after 2.0s` suggest that the payment-provider is slow or down, causing timeouts on payments. This in turn causes timeouts on gateway and orders.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "A1",
+          "kind": "alert",
+          "text": "UpstreamTimeouts on payments (warning) since 23:04:12 UTC {'upstream': 'payment-provider'}: payments: calls to payment-provider timing out"
+         },
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x814: upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) [shop.common.UpstreamError]"
+         }
+        ]
+       },
+       {
+        "cause": "The orders service is experiencing high latency, causing timeouts on gateway and payments.",
+        "reasoning": "The high latency on orders and the relayed errors from orders to gateway and payments suggest that orders is experiencing high latency, causing timeouts on gateway and payments.",
+        "label": "orders.latency_cascade",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "A5",
+          "kind": "alert",
+          "text": "HighLatencyP95 on gateway (warning) since 23:04:19 UTC: gateway: p95 latency 2.761s"
+         },
+         {
+          "id": "A6",
+          "kind": "alert",
+          "text": "HighLatencyP95 on orders (warning) since 23:04:24 UTC: orders: p95 latency 2.78s"
+         },
+         {
+          "id": "L5",
+          "kind": "log",
+          "text": "gateway error x814: upstream orders returned 502 for POST http://orders:8000/orders [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       },
+       {
+        "cause": "The gateway service is experiencing high latency, causing timeouts on orders and payments.",
+        "reasoning": "The high latency on gateway and the relayed errors from gateway to orders and payments suggest that gateway is experiencing high latency, causing timeouts on orders and payments.",
+        "label": "gateway.latency_cascade",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "A2",
+          "kind": "alert",
+          "text": "HighLatencyP95 on payments (warning) since 23:04:14 UTC: payments: p95 latency 2.926s"
+         },
+         {
+          "id": "A5",
+          "kind": "alert",
+          "text": "HighLatencyP95 on gateway (warning) since 23:04:19 UTC: gateway: p95 latency 2.761s"
+         },
+         {
+          "id": "L5",
+          "kind": "log",
+          "text": "gateway error x814: upstream orders returned 502 for POST http://orders:8000/orders [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S5_provider_decoy_payments",
+     "scenario": "S5",
+     "label": "payments.upstream_timeout",
+     "decoys": [
+      "payments"
+     ],
+     "predicted": [
+      "payments.upstream_timeout",
+      "payments.upstream_timeout",
+      "payments.buggy_deploy"
+     ],
+     "top1": true,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 1.0,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 34531,
+     "prompt_tokens": 2944,
+     "output_tokens": 433,
+     "judge_note": "supported: The evidence from past incidents [K1] and [K2] shows similar `UpstreamTimeouts` and `HighErrorRate` alerts, which supports the hypothesis that the issue is with the external provider.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "UpstreamTimeouts. payments. upstream payment-provider. payments: calls to payment-provider timing out. payments sees 2.307 timeouts/s calling payment-provider. cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "Upstream timeout on payments, likely due to an external provider issue.",
+        "reasoning": "The `UpstreamTimeouts` alert on payments, combined with the `HighErrorRate` and `HighLatencyP95` alerts, suggests that the issue is with the external provider. The evidence from past incidents, such as [K1] and [K2], supports this hypothesis.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "A3",
+          "kind": "alert",
+          "text": "UpstreamTimeouts on payments (warning) since 23:54:47 UTC {'upstream': 'payment-provider'}: payments: calls to payment-provider timing out"
+         },
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[runbook: Payment provider outage] Payment provider outage [payments] > Recognise it\n- `UpstreamTimeouts` with `upstream=\"payment-provider\"` on payments.\n- payments logs: `upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges)`\n- payments p95 latency sits at about 2 s; orders shows `upstream payments returned 504` / `502`.\n- **No** DB pool saturation and **no** new exception types in payments. That distinguishes it from a payments bug.\n- Usually independent of our deploys. If a deploy happened around the same time, check whether it touched the provider client before blaming it."
+         },
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Checkout down during payment provider regional outage] Checkout down during payment provider regional outage [payments, orders, gateway] > Summary\nThe payment provider's EU region stopped responding. Every charge timed out after 2 s, so all checkouts failed for 38 minutes. Browsing was unaffected.\n\nTimeline (UTC)\n- 17:42 First `upstream payment-provider timed out after 2.0s` in payments logs.\n- 17:43 `UpstreamTimeouts` (payments \u2192 payment-provider), `HighErrorRate` (payments, orders, gateway).\n- 17:48 Provider status page shows \"Investigating: elevated latency in EU\".\n- 17:50 Customer status banner posted.\n- 18:20 Provider recovers; error rate back to baseline at 18:20.\n\nRoot cause\nExternal. Provider regional failure."
+         }
+        ]
+       },
+       {
+        "cause": "Payment provider regional outage.",
+        "reasoning": "The past incident [K2] suggests that a regional outage at the payment provider could be the cause of the issue.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "K2",
+          "kind": "knowledge",
+          "text": "[postmortem: Checkout down during payment provider regional outage] Checkout down during payment provider regional outage [payments, orders, gateway] > Summary\nThe payment provider's EU region stopped responding. Every charge timed out after 2 s, so all checkouts failed for 38 minutes. Browsing was unaffected.\n\nTimeline (UTC)\n- 17:42 First `upstream payment-provider timed out after 2.0s` in payments logs.\n- 17:43 `UpstreamTimeouts` (payments \u2192 payment-provider), `HighErrorRate` (payments, orders, gateway).\n- 17:48 Provider status page shows \"Investigating: elevated latency in EU\".\n- 17:50 Customer status banner posted.\n- 18:20 Provider recovers; error rate back to baseline at 18:20.\n\nRoot cause\nExternal. Provider regional failure."
+         }
+        ]
+       },
+       {
+        "cause": "Recent deploy to payments caused an issue.",
+        "reasoning": "The recent deploys to payments, such as [D1] and [D2], could have introduced a bug that is causing the issue. However, this hypothesis is less likely due to the lack of clear evidence.",
+        "label": "payments.buggy_deploy",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "payments deployed 0.5 min before the first alert (sha f976109, by marcus.w, relation to payments: same): Refactor metrics middleware labels. Diff: middleware.py: use route template instead of raw path (+12 -9)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "payments deployed 46 min before the first alert (sha e17c060, by tom.b, relation to payments: same): Bump httpx to 0.28.1. Diff: requirements.txt: httpx 0.27.2 -> 0.28.1"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S6_buggy",
+     "scenario": "S6",
+     "label": "payments.buggy_deploy",
+     "decoys": [],
+     "predicted": [
+      "payments.upstream_timeout",
+      "payments.buggy_deploy"
+     ],
+     "top1": false,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.5,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 36321,
+     "prompt_tokens": 2998,
+     "output_tokens": 458,
+     "judge_note": "supported: The evidence shows upstream connection errors on orders and timeouts in payments logs, which directly supports the hypothesis that the payment provider is slow or down.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "HighErrorRate. payments. payments: 22.79% of requests failing. More than 5% of HTTP requests to payments returned 5xx over the last minute. upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) shop.common.UpstreamError. 'EUR' builtins.KeyError. cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "The payment provider is slow or down, causing timeouts for payments and subsequent errors in orders and gateway.",
+        "reasoning": "The upstream connection errors on orders and the timeouts in payments logs suggest a problem with the payment provider. The fact that the errors propagated to orders and gateway further supports this hypothesis.",
+        "label": "payments.upstream_timeout",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x541: upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L6",
+          "kind": "log",
+          "text": "orders error x609: upstream payments returned 500 for POST http://payments:8000/charge [shop.common.UpstreamError] (relayed error from a dependency)"
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to payments changed the currency conversion logic, causing errors in orders and gateway.",
+        "reasoning": "The recent deploy to payments could have introduced a bug that affects the currency conversion logic, causing errors in orders and gateway.",
+        "label": "payments.buggy_deploy",
+        "confidence": 0.2,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "payments deployed 0.6 min before the first alert (sha 071dca5, by aisha.r, relation to payments: same): Enable fast currency conversion from provider rate snapshot. Diff: payments/fx.py: load FAST_FX_TO_USD from provider snapshot fx_rates_2026_11.json; flag FEATURE_FAST_CURRENCY_CONVERSION=true (+48 -3)"
+         }
+        ]
+       },
+       {
+        "cause": "The payment provider's rate limiting caused a flash sale-like scenario, leading to a high error rate in payments and subsequent errors in orders and gateway.",
+        "reasoning": "The high error rate in payments and the subsequent errors in orders and gateway could be caused by a rate limiting issue with the payment provider, similar to the flash sale scenario described in the past postmortem.",
+        "label": "payments.other",
+        "confidence": 0.1,
+        "evidence": [
+         {
+          "id": "K1",
+          "kind": "knowledge",
+          "text": "[postmortem: Payment provider rate limiting during flash sale] Payment provider rate limiting during flash sale [payments] > Summary\nDuring a flash sale, checkout volume exceeded our contracted rate limit with the payment provider. The provider returned HTTP 429 on about 35% of charges for 24 minutes.\n\nTimeline (UTC)\n- 12:00 Flash sale starts; checkout rate 6\u00d7 normal.\n- 12:03 payments logs: `upstream payment-provider rejected request: 429 Too Many Requests`.\n- 12:04 `HighErrorRate` (payments 4xx propagated as 502 by orders).\n- 12:15 Provider account manager confirms limit; temporary increase requested.\n- 12:27 Limit raised; recovery.\n\nHow this differs from a provider outage\n- Errors were fast 429 responses, **not** 2 s timeouts. payments latency stayed normal.\n- The error fraction tracked traffic volume."
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S6_buggy_after_gw",
+     "scenario": "S6",
+     "label": "payments.buggy_deploy",
+     "decoys": [
+      "gateway"
+     ],
+     "predicted": [
+      "payments.memory_leak",
+      "payments.bad_config_deploy",
+      "payments.buggy_deploy"
+     ],
+     "top1": false,
+     "top3": true,
+     "status": "ready",
+     "context_recall": 0.0,
+     "citation_validity": 1.0,
+     "faithfulness": 0.5,
+     "llm_latency_ms": 33821,
+     "prompt_tokens": 2674,
+     "output_tokens": 442,
+     "judge_note": "partially_supported: The evidence supports the claim of high memory usage, but it does not directly support the claim of a memory leak causing the service to restart repeatedly.",
+     "extra": {
+      "primary_service": "payments",
+      "retrieval_query": "ServiceCrashLooping. payments. payments: restarted 2 times in 5m. payments process keeps restarting (OOM kill or crash on startup). upstream payment-provider timed out after 2.0s (POST https://api.payprovider.example/v1/charges) shop.common.UpstreamError. 'EUR' builtins.KeyError",
+      "hypotheses": [
+       {
+        "cause": "The payments service is experiencing a memory leak, causing it to restart repeatedly.",
+        "reasoning": "The high memory usage and the fact that the service is restarting repeatedly suggest a memory leak. The error ratio and latency metrics also indicate a performance issue.",
+        "label": "payments.memory_leak",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "M1",
+          "kind": "metric",
+          "text": "5xx error ratio: gateway=4%, inventory=0%, orders=5%, payments=16%"
+         },
+         {
+          "id": "M8",
+          "kind": "metric",
+          "text": "resident memory: gateway=59MiB, inventory=62MiB, orders=68MiB, payments=59MiB"
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to the payments service caused a configuration issue, leading to the crash loop.",
+        "reasoning": "The recent deploys to the payments service may have introduced a configuration issue that is causing the crash loop. The fact that the service is restarting repeatedly suggests a configuration problem.",
+        "label": "payments.bad_config_deploy",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "payments deployed 0 min before the first alert (sha 18884ad, by lena.k, relation to payments: same): Enable fast currency conversion from provider rate snapshot. Diff: payments/fx.py: load FAST_FX_TO_USD from provider snapshot fx_rates_2026_11.json; flag FEATURE_FAST_CURRENCY_CONVERSION=true (+48 -3)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "payments deployed 2.9 min before the first alert (sha bb3fd5f, by priya.n, relation to payments: same): Revert previous deploy. Diff: revert: restore previous config and flags"
+         },
+         {
+          "id": "D3",
+          "kind": "deploy",
+          "text": "payments deployed 5.4 min before the first alert (sha 071dca5, by aisha.r, relation to payments: same): Enable fast currency conversion from provider rate snapshot. Diff: payments/fx.py: load FAST_FX_TO_USD from provider snapshot fx_rates_2026_11.json; flag FEATURE_FAST_CURRENCY_CONVERSION=true (+48 -3)"
+         }
+        ]
+       },
+       {
+        "cause": "The payments service is experiencing a bad deploy, with a code or data bug that is causing the crash loop.",
+        "reasoning": "The error ratio and latency metrics suggest a performance issue, which could be caused by a code or data bug. The fact that the service is restarting repeatedly suggests a bug.",
+        "label": "payments.buggy_deploy",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "M1",
+          "kind": "metric",
+          "text": "5xx error ratio: gateway=4%, inventory=0%, orders=5%, payments=16%"
+         },
+         {
+          "id": "M2",
+          "kind": "metric",
+          "text": "p95 latency: gateway=0.22s, inventory=0.32s, orders=0.22s, payments=0.24s"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "S7_stampede",
+     "scenario": "S7",
+     "label": "orders.cache_stampede",
+     "decoys": [],
+     "predicted": [
+      "inventory.latency_cascade",
+      "orders.buggy_deploy",
+      "orders.memory_leak"
+     ],
+     "top1": false,
+     "top3": false,
+     "status": "ready",
+     "context_recall": 0.0,
+     "citation_validity": 1.0,
+     "faithfulness": 1.0,
+     "llm_latency_ms": 43105,
+     "prompt_tokens": 2850,
+     "output_tokens": 549,
+     "judge_note": "supported: The evidence shows high latency warnings on inventory, orders, and gateway, which supports the hypothesis of a latency cascade. The recent deploys to orders and payments may have introduced a performance regression, which is also supported by the evidence.",
+     "extra": {
+      "primary_service": "inventory",
+      "retrieval_query": "HighLatencyP95. inventory. inventory: p95 latency 1.521s. 95th percentile latency for inventory is above 1s. 'EUR' builtins.KeyError. cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed shop.common.UpstreamError. cannot connect to upstream payments at http://payments:8000/charge: [Errno -2] Name or service not known shop.common.UpstreamError",
+      "hypotheses": [
+       {
+        "cause": "A latency cascade from inventory to orders to gateway, likely due to a recent deploy or configuration change.",
+        "reasoning": "The high latency warnings on inventory, orders, and gateway suggest a latency cascade. The recent deploys to orders and payments, especially the one that added type hints to handlers, may have introduced a performance regression.",
+        "label": "inventory.latency_cascade",
+        "confidence": 0.8,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x175: 'EUR' [builtins.KeyError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x20: cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "orders error x2: cannot connect to upstream payments at http://payments:8000/charge: [Errno -2] Name or service not known [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "gateway error x197: upstream orders returned 502 for POST http://orders:8000/orders [shop.common.UpstreamError] (relayed error from a dependency)"
+         },
+         {
+          "id": "M1",
+          "kind": "metric",
+          "text": "5xx error ratio: gateway=0%, inventory=0%, orders=0%"
+         },
+         {
+          "id": "M2",
+          "kind": "metric",
+          "text": "p95 latency: gateway=1.00s, inventory=0.99s, orders=0.98s, payments=0.24s"
+         },
+         {
+          "id": "M3",
+          "kind": "metric",
+          "text": "request rate now: gateway=14.18/s, inventory=10.84/s, orders=13.98/s, payments=3.56/s"
+         }
+        ]
+       },
+       {
+        "cause": "A recent deploy to orders or payments introduced a bug or configuration change that caused the latency and errors.",
+        "reasoning": "The recent deploys to orders and payments may have introduced a bug or configuration change that caused the latency and errors. The high error rate on orders and the timeouts on payments suggest a deeper issue.",
+        "label": "orders.buggy_deploy",
+        "confidence": 0.6,
+        "evidence": [
+         {
+          "id": "L1",
+          "kind": "log",
+          "text": "payments error x175: 'EUR' [builtins.KeyError]"
+         },
+         {
+          "id": "L2",
+          "kind": "log",
+          "text": "orders error x20: cannot connect to upstream payments at http://payments:8000/charge: All connection attempts failed [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L3",
+          "kind": "log",
+          "text": "orders error x2: cannot connect to upstream payments at http://payments:8000/charge: [Errno -2] Name or service not known [shop.common.UpstreamError]"
+         },
+         {
+          "id": "L4",
+          "kind": "log",
+          "text": "gateway error x197: upstream orders returned 502 for POST http://orders:8000/orders [shop.common.UpstreamError] (relayed error from a dependency)"
+         },
+         {
+          "id": "D1",
+          "kind": "deploy",
+          "text": "orders deployed 67.6 min before the first alert (sha 37270e8, by tom.b, relation to inventory: caller): Add type hints to handlers. Diff: handlers/*.py: typing only, no behaviour change (+40 -38)"
+         },
+         {
+          "id": "D2",
+          "kind": "deploy",
+          "text": "orders deployed 80.1 min before the first alert (sha b53c1dd, by aisha.r, relation to inventory: caller): Tidy health check handler. Diff: app.py: healthz returns version (+3 -2)"
+         }
+        ]
+       },
+       {
+        "cause": "A resource exhaustion or memory leak in one of the services caused the latency and errors.",
+        "reasoning": "The high request rate and resident memory usage on orders suggest a potential resource exhaustion or memory leak. However, this is less likely given the recent deploys and the latency cascade pattern.",
+        "label": "orders.memory_leak",
+        "confidence": 0.4,
+        "evidence": [
+         {
+          "id": "M5",
+          "kind": "metric",
+          "text": "DB pool in use: inventory=100%, orders=0%, payments=0%"
+         },
+         {
+          "id": "M6",
+          "kind": "metric",
+          "text": "cache hit ratio: orders=30%"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
