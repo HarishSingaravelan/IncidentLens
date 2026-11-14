@@ -1,0 +1,165 @@
+{
+ "config": {
+  "name": "e4_dense_rerank",
+  "description": "E4: vector + rerank",
+  "suites": [
+   "retrieval"
+  ],
+  "retrieval": {
+   "mode": "dense",
+   "k": 8,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": true,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "analysis_retrieval": {
+   "mode": "hybrid",
+   "k": 6,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": true,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "llm": {
+   "provider": "ollama",
+   "model": "llama3.2:3b"
+  },
+  "judge": {
+   "provider": "ollama",
+   "model": "llama3:latest"
+  },
+  "replay_cases": "*"
+ },
+ "meta": {
+  "git_sha": "588205f-dirty",
+  "started_at": "2026-11-13T23:58:58+00:00"
+ },
+ "headline": {
+  "recall_at_5": 0.9167777777777779,
+  "recall_at_10": 0.9475555555555555,
+  "mrr": 0.9037407407407407,
+  "ndcg_at_10": 0.8909747137924702,
+  "retrieval_latency_p95_ms": 2839.919199999713
+ },
+ "results": {
+  "retrieval": {
+   "overall": {
+    "n": 150,
+    "recall_at_3": 0.8743333333333334,
+    "recall_at_5": 0.9167777777777779,
+    "recall_at_10": 0.9475555555555555,
+    "mrr": 0.9037407407407407,
+    "ndcg_at_10": 0.8909747137924702,
+    "latency_p50_ms": 2357.1988999974565,
+    "latency_p95_ms": 2839.919199999713
+   },
+   "by_type": {
+    "hard_negative": {
+     "n": 15,
+     "recall_at_3": 1.0,
+     "recall_at_5": 1.0,
+     "recall_at_10": 1.0,
+     "mrr": 0.9555555555555556,
+     "ndcg_at_10": 0.9666666666666667,
+     "latency_p50_ms": 2462.78909999819,
+     "latency_p95_ms": 2843.9276999997674
+    },
+    "identifier": {
+     "n": 20,
+     "recall_at_3": 0.9666666666666666,
+     "recall_at_5": 0.9833333333333334,
+     "recall_at_10": 0.9833333333333334,
+     "mrr": 0.9416666666666667,
+     "ndcg_at_10": 0.9370436639070137,
+     "latency_p50_ms": 2458.666999998968,
+     "latency_p95_ms": 2867.1830999956
+    },
+    "paraphrase": {
+     "n": 25,
+     "recall_at_3": 0.6733333333333333,
+     "recall_at_5": 0.8,
+     "recall_at_10": 0.8833333333333333,
+     "mrr": 0.7091111111111111,
+     "ndcg_at_10": 0.7311487934250532,
+     "latency_p50_ms": 2338.774999996531,
+     "latency_p95_ms": 2704.3161999972654
+    },
+    "public": {
+     "n": 15,
+     "recall_at_3": 1.0,
+     "recall_at_5": 1.0,
+     "recall_at_10": 1.0,
+     "mrr": 1.0,
+     "ndcg_at_10": 1.0,
+     "latency_p50_ms": 2420.183400005044,
+     "latency_p95_ms": 2735.3713999982574
+    },
+    "question": {
+     "n": 40,
+     "recall_at_3": 0.8708333333333333,
+     "recall_at_5": 0.9166666666666666,
+     "recall_at_10": 0.9375,
+     "mrr": 0.8916666666666666,
+     "ndcg_at_10": 0.8685675610350154,
+     "latency_p50_ms": 2453.5699999978533,
+     "latency_p95_ms": 2846.7453999983263
+    },
+    "symptom": {
+     "n": 35,
+     "recall_at_3": 0.8614285714285714,
+     "recall_at_5": 0.8909523809523809,
+     "recall_at_10": 0.9395238095238095,
+     "mrr": 0.9714285714285714,
+     "ndcg_at_10": 0.9252546146772372,
+     "latency_p50_ms": 1099.1108000016538,
+     "latency_p95_ms": 2744.3980000025476
+    }
+   },
+   "misses": [
+    {
+     "id": "sym-17",
+     "top": [
+      "postmortems/internal/PM-2025-033-provider-outage-blamed-on-deploy.md",
+      "postmortems/internal/PM-2025-040-gateway-orders-port-change.md",
+      "runbooks/service-orders.md"
+     ]
+    },
+    {
+     "id": "q-22",
+     "top": [
+      "postmortems/public/PUB-183-incident-io.md",
+      "postmortems/public/PUB-106-amazon.md",
+      "postmortems/public/PUB-180-honeycomb.md"
+     ]
+    },
+    {
+     "id": "para-14",
+     "top": [
+      "postmortems/internal/PM-2025-021-postgres-failover.md",
+      "postmortems/internal/PM-2025-033-provider-outage-blamed-on-deploy.md",
+      "postmortems/internal/PM-2026-009-provider-rate-limiting.md"
+     ]
+    },
+    {
+     "id": "para-19",
+     "top": [
+      "postmortems/public/PUB-116-at-t.md",
+      "postmortems/public/PUB-164-google.md",
+      "runbooks/high-latency.md"
+     ]
+    }
+   ]
+  }
+ }
+}

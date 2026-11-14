@@ -1,0 +1,6 @@
+name: eX_no_doc_cap
+description: "Per-document cap off (hybrid)"
+suites: [retrieval]
+retrieval:
+  mode: hybrid
+  max_per_doc: 0

@@ -1,0 +1,6 @@
+name: e7_ef_10
+description: "E7: HNSW ef_search=10 (hybrid)"
+suites: [retrieval]
+retrieval:
+  mode: hybrid
+  ef_search: 10

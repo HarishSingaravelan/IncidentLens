@@ -1,0 +1,6 @@
+name: e4_dense_rerank
+description: "E4: vector + rerank"
+suites: [retrieval]
+retrieval:
+  mode: dense
+  rerank: true

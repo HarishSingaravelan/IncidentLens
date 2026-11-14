@@ -1,0 +1,6 @@
+name: e4_hybrid_rerank
+description: "E4: hybrid + MiniLM cross-encoder rerank of top 30"
+suites: [retrieval]
+retrieval:
+  mode: hybrid
+  rerank: true

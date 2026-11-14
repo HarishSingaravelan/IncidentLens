@@ -1,0 +1,157 @@
+{
+ "config": {
+  "name": "e3_dense",
+  "description": "E3: vector search only",
+  "suites": [
+   "retrieval"
+  ],
+  "retrieval": {
+   "mode": "dense",
+   "k": 8,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": false,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "analysis_retrieval": {
+   "mode": "hybrid",
+   "k": 6,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": true,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "llm": {
+   "provider": "ollama",
+   "model": "llama3.2:3b"
+  },
+  "judge": {
+   "provider": "ollama",
+   "model": "llama3:latest"
+  },
+  "replay_cases": "*"
+ },
+ "meta": {
+  "git_sha": "588205f-dirty",
+  "started_at": "2026-11-13T23:55:14+00:00"
+ },
+ "headline": {
+  "recall_at_5": 0.8678888888888889,
+  "recall_at_10": 0.936111111111111,
+  "mrr": 0.8767089947089947,
+  "ndcg_at_10": 0.8565751998452934,
+  "retrieval_latency_p95_ms": 98.09540000424022
+ },
+ "results": {
+  "retrieval": {
+   "overall": {
+    "n": 150,
+    "recall_at_3": 0.796,
+    "recall_at_5": 0.8678888888888889,
+    "recall_at_10": 0.936111111111111,
+    "mrr": 0.8767089947089947,
+    "ndcg_at_10": 0.8565751998452934,
+    "latency_p50_ms": 72.58899999578716,
+    "latency_p95_ms": 98.09540000424022
+   },
+   "by_type": {
+    "hard_negative": {
+     "n": 15,
+     "recall_at_3": 0.8333333333333334,
+     "recall_at_5": 0.8666666666666667,
+     "recall_at_10": 1.0,
+     "mrr": 0.8444444444444444,
+     "ndcg_at_10": 0.8619380845233646,
+     "latency_p50_ms": 78.53199999954086,
+     "latency_p95_ms": 118.99480000283802
+    },
+    "identifier": {
+     "n": 20,
+     "recall_at_3": 0.7333333333333333,
+     "recall_at_5": 0.825,
+     "recall_at_10": 0.9416666666666667,
+     "mrr": 0.8476984126984126,
+     "ndcg_at_10": 0.8162032265640354,
+     "latency_p50_ms": 68.11999999627005,
+     "latency_p95_ms": 84.50520000042161
+    },
+    "paraphrase": {
+     "n": 25,
+     "recall_at_3": 0.6433333333333333,
+     "recall_at_5": 0.73,
+     "recall_at_10": 0.87,
+     "mrr": 0.7363809523809524,
+     "ndcg_at_10": 0.7423844115799128,
+     "latency_p50_ms": 71.49439999921015,
+     "latency_p95_ms": 97.38919999654172
+    },
+    "public": {
+     "n": 15,
+     "recall_at_3": 1.0,
+     "recall_at_5": 1.0,
+     "recall_at_10": 1.0,
+     "mrr": 1.0,
+     "ndcg_at_10": 1.0,
+     "latency_p50_ms": 80.04210000217427,
+     "latency_p95_ms": 93.68840000388445
+    },
+    "question": {
+     "n": 40,
+     "recall_at_3": 0.8270833333333334,
+     "recall_at_5": 0.8833333333333334,
+     "recall_at_10": 0.9125,
+     "mrr": 0.8895833333333334,
+     "ndcg_at_10": 0.8493311851002187,
+     "latency_p50_ms": 74.61319999856642,
+     "latency_p95_ms": 87.34419999382226
+    },
+    "symptom": {
+     "n": 35,
+     "recall_at_3": 0.8019047619047619,
+     "recall_at_5": 0.9171428571428571,
+     "recall_at_10": 0.9523809523809524,
+     "mrr": 0.939795918367347,
+     "ndcg_at_10": 0.9057224709758938,
+     "latency_p50_ms": 63.8838000013493,
+     "latency_p95_ms": 149.8349999965285
+    }
+   },
+   "misses": [
+    {
+     "id": "q-22",
+     "top": [
+      "postmortems/public/PUB-208-reddit.md",
+      "postmortems/public/PUB-153-fastly.md",
+      "postmortems/public/PUB-022-etsy.md"
+     ]
+    },
+    {
+     "id": "para-14",
+     "top": [
+      "postmortems/internal/PM-2025-033-provider-outage-blamed-on-deploy.md",
+      "postmortems/public/PUB-208-reddit.md",
+      "postmortems/public/PUB-100-incident-io.md"
+     ]
+    },
+    {
+     "id": "para-19",
+     "top": [
+      "postmortems/public/PUB-230-telstra.md",
+      "postmortems/public/PUB-164-google.md",
+      "postmortems/public/PUB-116-at-t.md"
+     ]
+    }
+   ]
+  }
+ }
+}

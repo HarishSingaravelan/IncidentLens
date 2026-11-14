@@ -1,0 +1,5 @@
+name: e3_dense
+description: "E3: vector search only"
+suites: [retrieval]
+retrieval:
+  mode: dense

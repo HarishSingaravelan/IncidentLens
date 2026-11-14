@@ -1,0 +1,141 @@
+{
+ "config": {
+  "name": "eX_no_doc_cap",
+  "description": "Per-document cap off (hybrid)",
+  "suites": [
+   "retrieval"
+  ],
+  "retrieval": {
+   "mode": "hybrid",
+   "k": 8,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 0,
+   "ef_search": 40,
+   "rerank": false,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "analysis_retrieval": {
+   "mode": "hybrid",
+   "k": 6,
+   "candidates": 50,
+   "rrf_k": 60,
+   "dense_weight": 1.0,
+   "sparse_weight": 1.0,
+   "max_per_doc": 2,
+   "ef_search": 40,
+   "rerank": true,
+   "rerank_model": "Xenova/ms-marco-MiniLM-L-6-v2",
+   "rerank_top_n": 30
+  },
+  "llm": {
+   "provider": "ollama",
+   "model": "llama3.2:3b"
+  },
+  "judge": {
+   "provider": "ollama",
+   "model": "llama3:latest"
+  },
+  "replay_cases": "*"
+ },
+ "meta": {
+  "git_sha": "588205f-dirty",
+  "started_at": "2026-11-13T23:54:42+00:00"
+ },
+ "headline": {
+  "recall_at_5": 0.9117777777777779,
+  "recall_at_10": 0.9638888888888889,
+  "mrr": 0.8943333333333334,
+  "ndcg_at_10": 0.8825013230090815,
+  "retrieval_latency_p95_ms": 148.4617000023718
+ },
+ "results": {
+  "retrieval": {
+   "overall": {
+    "n": 150,
+    "recall_at_3": 0.8565555555555555,
+    "recall_at_5": 0.9117777777777779,
+    "recall_at_10": 0.9638888888888889,
+    "mrr": 0.8943333333333334,
+    "ndcg_at_10": 0.8825013230090815,
+    "latency_p50_ms": 105.82280000380706,
+    "latency_p95_ms": 148.4617000023718
+   },
+   "by_type": {
+    "hard_negative": {
+     "n": 15,
+     "recall_at_3": 0.9333333333333333,
+     "recall_at_5": 1.0,
+     "recall_at_10": 1.0,
+     "mrr": 0.8722222222222222,
+     "ndcg_at_10": 0.90410708744299,
+     "latency_p50_ms": 119.0301000024192,
+     "latency_p95_ms": 164.424800001143
+    },
+    "identifier": {
+     "n": 20,
+     "recall_at_3": 0.9416666666666667,
+     "recall_at_5": 0.9833333333333334,
+     "recall_at_10": 1.0,
+     "mrr": 0.9,
+     "ndcg_at_10": 0.9010983024262152,
+     "latency_p50_ms": 71.99470000341535,
+     "latency_p95_ms": 120.24700000620214
+    },
+    "paraphrase": {
+     "n": 25,
+     "recall_at_3": 0.6633333333333333,
+     "recall_at_5": 0.7666666666666667,
+     "recall_at_10": 0.8933333333333333,
+     "mrr": 0.7476666666666667,
+     "ndcg_at_10": 0.7367616472129355,
+     "latency_p50_ms": 106.350800000655,
+     "latency_p95_ms": 132.45350000215694
+    },
+    "public": {
+     "n": 15,
+     "recall_at_3": 1.0,
+     "recall_at_5": 1.0,
+     "recall_at_10": 1.0,
+     "mrr": 1.0,
+     "ndcg_at_10": 1.0,
+     "latency_p50_ms": 116.88210000284016,
+     "latency_p95_ms": 168.32879999856232
+    },
+    "question": {
+     "n": 40,
+     "recall_at_3": 0.8479166666666667,
+     "recall_at_5": 0.88125,
+     "recall_at_10": 0.95625,
+     "mrr": 0.903125,
+     "ndcg_at_10": 0.8780108888574369,
+     "latency_p50_ms": 106.37489999498939,
+     "latency_p95_ms": 136.14310000411933
+    },
+    "symptom": {
+     "n": 35,
+     "recall_at_3": 0.8614285714285714,
+     "recall_at_5": 0.9338095238095238,
+     "recall_at_10": 0.9714285714285714,
+     "mrr": 0.95,
+     "ndcg_at_10": 0.9214899816163484,
+     "latency_p50_ms": 59.859599998162594,
+     "latency_p95_ms": 194.72449999739183
+    }
+   },
+   "misses": [
+    {
+     "id": "para-07",
+     "top": [
+      "postmortems/internal/PM-2025-019-payments-inr-rounding.md",
+      "postmortems/internal/PM-2025-011-provider-regional-outage.md",
+      "runbooks/high-error-rate.md"
+     ]
+    }
+   ]
+  }
+ }
+}

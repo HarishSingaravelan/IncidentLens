@@ -1,0 +1,5 @@
+name: e3_sparse
+description: "E3: BM25 only"
+suites: [retrieval]
+retrieval:
+  mode: sparse
