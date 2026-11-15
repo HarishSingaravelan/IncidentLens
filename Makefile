@@ -14,7 +14,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays loadtest-mode loadtest-responders loadtest-storm loadtest-off
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays loadtest-mode loadtest-responders loadtest-storm loadtest-off demo-video
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -98,6 +98,9 @@ loadtest-off: ## back to normal LLM providers and rate limit
 
 capture-replays: ## record replay eval cases from live scenario runs (~2 h)
 	python scripts/capture_replays.py
+
+demo-video: ## record a captioned UI walkthrough (make demo-video ID=<incident id>), needs playwright
+	python scripts/record_demo.py $(ID)
 
 # ---------- database ----------
 migrate: ## apply migrations
