@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -54,3 +55,43 @@ async def test_cached_gateway_hits_disk_and_skips_llm_calls_table(tmp_path: Path
     ):  # a different prompt is a cache miss -> real call (script empty)
         await gw.complete(LLMRequest(system="s", prompt="other prompt", purpose="analysis"))
     assert get_settings() is not None
+
+
+def _replay_case(cid: str, top1: bool, verdict: str, evidence: bool = True) -> dict[str, Any]:
+    ev = [{"id": "L1", "kind": "log", "text": "QueuePool  limit\nreached"}] if evidence else []
+    return {
+        "id": cid,
+        "label": "payments.db_pool_exhaustion",
+        "top1": top1,
+        "judge_note": f"{verdict}: because",
+        "extra": {
+            "retrieval_query": "DBPoolSaturated payments",
+            "hypotheses": [{"cause": "pool leak", "reasoning": "L1 shows it", "evidence": ev}],
+        },
+    }
+
+
+def test_deepeval_cases_and_summary() -> None:
+    from app.evaluation.deepeval_suite import build_cases, summarize
+
+    results = {
+        "results": {
+            "replay": {
+                "cases": [
+                    _replay_case("a", True, "supported"),
+                    _replay_case("b", False, "supported"),
+                    {"id": "c", "label": "x", "top1": False, "judge_note": None, "extra": {}},
+                ]
+            }
+        }
+    }
+    cases = build_cases(results)
+    assert [c["id"] for c in cases] == ["a", "b"]  # no hypotheses -> skipped
+    assert cases[0]["context"] == ["[L1] QueuePool limit reached"]  # whitespace collapsed
+    assert cases[0]["custom_score"] == 1.0
+    cases[0] |= {"de_faithfulness": 0.9, "de_context_relevancy": 0.8}
+    cases[1] |= {"de_faithfulness": 0.2, "de_context_relevancy": 0.6}
+    s = summarize(cases)
+    assert s["judge_agreement"] == 0.5  # DeepEval fails b, the custom judge passes it
+    assert s["deepeval_faithfulness_top1_right"] == 0.9
+    assert s["deepeval_faithfulness_top1_wrong"] == 0.2

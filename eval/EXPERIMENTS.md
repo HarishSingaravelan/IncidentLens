@@ -43,3 +43,23 @@ Per scenario (top-1): baseline fails S1 (pool leak), S6 (buggy deploy) and S7 (c
 What the agent actually does: in 15 of 17 cases it makes exactly **one** extra `search_knowledge` call with a more specific query. Its gain comes from targeted second-round retrieval (context recall +7 pts), not from long tool loops.
 
 **Production decision:** keep the v1 pipeline as default (predictable latency and cost); the agent is available behind `analyzer: agent`. A natural next step is routing: single-service alerts → pipeline, multi-service/low-confidence incidents → agent.
+
+## Judging the judge: DeepEval vs the custom faithfulness judge
+
+`make deepeval RUN=eval/results/<run>.json` re-scores a finished replay run with [DeepEval](https://github.com/confident-ai/deepeval) (`FaithfulnessMetric`, `ContextualRelevancyMetric`) using the same local judge model (`ollama/llama3:latest`). Nothing is regenerated: each case's top-1 hypothesis and the full text of the evidence it cites are stored in the results file. Code: `backend/app/evaluation/deepeval_suite.py`.
+
+| Run (top-1 hypothesis, 17 cases) | custom judge faithfulness | DeepEval Faithfulness | DeepEval Contextual Relevancy | pass/fail agreement | Cohen's κ |
+|---|---|---|---|---|---|
+| baseline, v1 pipeline | 97.1% | 27.0% | 62.3% | 17.6% | 0.00 |
+| E12, LangGraph agent | 97.1% | 41.7% | **71.6%** | 41.2% | 0.00 |
+
+DeepEval faithfulness when top-1 was right / wrong: baseline 29.6% / 24.1%, agent 35.9% / 52.2%.
+
+What this shows:
+
+- **The custom judge is too lenient.** It marks almost everything "supported", including hedged answers like "memory leak *or* pool exhaustion, possibly due to a recent deploy" that DeepEval correctly penalises claim by claim.
+- **DeepEval with an 8B judge is too noisy to trust either.** Some of its reasons are illogical: in S2 it scores a correct, well-cited answer 0.00 because the context "does not explicitly rule out" the claims.
+- **The two judges don't agree (κ = 0), and neither separates right answers from wrong ones.** Faithfulness ("is it backed by the cited evidence?") is not correctness ("is it the real root cause?"). That is why top-1/top-3 accuracy against ground-truth labels stays the primary metric, and judge scores are secondary.
+- **Contextual relevancy moves the right way:** 62% → 72% with the agent, matching its context-recall gain (+7 pts). Its second targeted `search_knowledge` call fetches more relevant evidence.
+
+Next steps: label `eval/calibration/to_label.csv` by hand and compute both judges' agreement with humans; try a stronger judge (Gemini free tier) through DeepEval's model interface; only then report faithfulness as a headline number.

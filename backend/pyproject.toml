@@ -34,6 +34,8 @@ dev = [
   "types-pyyaml",
   "mypy>=1.13",
 ]
+# DeepEval scoring of replay runs (app/evaluation/deepeval_suite.py); not needed by the services
+eval = ["deepeval>=4.3"]
 
 [build-system]
 requires = ["setuptools>=75"]
@@ -54,6 +56,7 @@ select = ["E", "F", "I", "B", "UP", "ASYNC", "SIM", "RUF"]
 "tests/*" = ["E501", "F811"]  # long literal fixtures; F811 = pytest fixture injection by name
 "app/evaluation/run.py" = ["E501", "RUF001"]  # markdown report templates read better unwrapped
 "app/evaluation/calibrate.py" = ["E501"]
+"app/evaluation/deepeval_suite.py" = ["E501", "RUF001"]  # report templates, like run.py
 
 [tool.mypy]
 python_version = "3.12"

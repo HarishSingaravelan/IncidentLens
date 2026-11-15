@@ -14,7 +14,7 @@ BIN     := .venv/bin
 endif
 
 .PHONY: help up down restart logs ps scale migrate revision \
-        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays loadtest-mode loadtest-responders loadtest-storm loadtest-off demo-video
+        venv test lint fmt typecheck fe-install fe-lint fe-build check clean         victim-up victim-down victim-logs chaos-list chaos chaos-status chaos-reset deploy kb-public seed eval capture-replays loadtest-mode loadtest-responders loadtest-storm loadtest-off demo-video deepeval
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -79,6 +79,9 @@ EVAL_ENV := POSTGRES_HOST=localhost POSTGRES_PORT=5433 REDIS_URL=redis://localho
 
 eval: ## run an experiment (make eval CONFIG=eval/experiments/baseline.yaml [SUITE=retrieval|replay])
 	cd $(BACKEND) && $(EVAL_ENV) $(BIN)/python -m app.evaluation.run --config ../$(or $(CONFIG),eval/experiments/baseline.yaml) $(if $(SUITE),--suite $(SUITE))
+
+deepeval: ## score a replay run with DeepEval (make deepeval RUN=eval/results/<run>.json), needs pip install -e ".[eval]"
+	cd $(BACKEND) && $(EVAL_ENV) $(BIN)/python -m app.evaluation.deepeval_suite ../$(RUN)
 
 # Docker on Windows needs C:/... paths, not MSYS /c/... paths
 K6_DIR := $(shell cygpath -m "$(CURDIR)/loadtest/k6" 2>/dev/null || echo "$(CURDIR)/loadtest/k6")

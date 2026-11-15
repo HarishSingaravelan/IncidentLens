@@ -13,6 +13,7 @@
 | Retrieval, 150 golden queries | Recall@5 **91.2%** hybrid (vector 86.8%, BM25 89.1%), **94.3%** with cross-encoder rerank |
 | Root cause, 17 replayed incidents | top-1 **52.9%** → **64.7%** with the LangGraph agent (same 3B model); top-3 **88.2%** with llama3 8B |
 | Citation validity | 99–100% (hallucinated evidence ids are stripped) |
+| LLM-judge check (DeepEval vs custom judge) | κ = 0 between judges: faithfulness judges with an 8B model aren't reliable yet, so ground-truth accuracy stays primary ([details](eval/EXPERIMENTS.md#judging-the-judge-deepeval-vs-the-custom-faithfulness-judge)) |
 | 2,000 concurrent users | **0.72%** errors, 256 req/s on 4 replicas (was 36% before 3 fixes the load test exposed) |
 | Alert storm 480/min | webhook p99 **84 ms**, 0 errors, folded into **1** incident |
 | Cost | **$0**: local Docker, Ollama on a laptop GPU, Gemini free tier optional |
@@ -167,6 +168,7 @@ make loadtest-mode N=4 && make loadtest-responders && make loadtest-storm && mak
 
 - Every analysis stores a **snapshot of its raw inputs**, so any incident can be replayed offline with a different retrieval config, prompt, model or analyser (v1 pipeline vs v2 LangGraph agent).
 - LLM calls in evals use exactly the configured model (no fallback) and are **cached on disk**, so re-runs are free and reproducible.
+- Faithfulness is judged twice: a custom LLM judge and **DeepEval** (`make deepeval RUN=...`), and the two are compared against each other.
 - CI runs lint, strict typing, tests (incl. a migration round-trip) and a **retrieval quality gate**.
 
 ## Development
@@ -186,4 +188,4 @@ $0. Everything runs locally in Docker. The LLMs are the Gemini free tier and loc
 
 ## Tech stack
 
-FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose · Prometheus · Alertmanager · Loki · Grafana Alloy · Grafana · LangGraph · LangChain · Ollama · Gemini · k6 · GitHub Actions
+FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres 16 + pgvector · Redis 7 · arq · Traefik v3 · React 19 · Vite · TypeScript · Tailwind v4 · TanStack Query · Docker Compose · Prometheus · Alertmanager · Loki · Grafana Alloy · Grafana · LangGraph · LangChain · DeepEval · Ollama · Gemini · k6 · GitHub Actions
