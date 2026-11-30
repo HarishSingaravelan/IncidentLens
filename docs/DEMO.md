@@ -1,6 +1,6 @@
 # Running the demo
 
-A recorded walkthrough lives in [demo/incidentlens-demo.webm](demo/incidentlens-demo.webm) (2 min, captioned). It opens in Chrome, Edge or VS Code. This page explains how to run the same demo live and how to record your own.
+A recorded walkthrough lives in [demo/incidentlens-demo.mp4](demo/incidentlens-demo.mp4) (3 min, with voice-over). It plays in any video player. This page explains how to run the same demo live and how to record your own.
 
 ## 1. Start everything (about 3 minutes)
 
@@ -58,14 +58,14 @@ make victim-down        # stop everything (data volumes are kept)
 
 ## 4. Recording
 
-**Automatic (captioned browser recording):** once an incident has been analysed, take its id from the URL of the incident page and run:
+**Automatic (narrated browser recording):** once an incident has been analysed, take its id from the URL of the incident page and run:
 
 ```bash
-pip install playwright && python -m playwright install chromium   # once
-make demo-video ID=<incident id>        # writes docs/demo/incidentlens-demo.webm
+pip install playwright edge-tts imageio-ffmpeg && python -m playwright install chromium   # once
+make demo-video ID=<incident id>        # writes docs/demo/incidentlens-demo.mp4
 ```
 
-The script ([scripts/record_demo.py](../scripts/record_demo.py)) drives a headless Chromium through the same nine steps and overlays captions.
+The script ([scripts/record_demo.py](../scripts/record_demo.py)) drives a headless Chromium through the same nine steps with a synthesised voice-over (edge-tts; only the narration text is sent to Microsoft's speech service), then muxes voice and video into an MP4 with ffmpeg. Edit the `SCRIPT` lines in it to change what is said.
 
 **Yourself, with your voice** (better for interviews and LinkedIn):
 
