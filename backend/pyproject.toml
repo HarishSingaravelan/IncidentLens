@@ -24,6 +24,8 @@ dependencies = [
   "langgraph>=0.2",
   "langchain-core>=0.3",
   "langchain-ollama>=0.2",
+  "langgraph-checkpoint-postgres>=2.0",  # durable human-in-the-loop (remediation approvals)
+  "psycopg[binary,pool]>=3.2",
 ]
 
 [project.optional-dependencies]

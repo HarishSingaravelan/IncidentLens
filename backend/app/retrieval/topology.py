@@ -15,6 +15,14 @@ class Topology:
             deps = set(spec.get("calls") or []) | set(spec.get("uses") or [])  # type: ignore[call-overload]
             self._calls[svc] = deps
         self.external = {s for s, spec in graph.items() if spec.get("external")}
+        # source files a fix may touch, relative to settings.remediation_source_root
+        self._source: dict[str, list[str]] = {
+            s: [str(f) for f in spec.get("source") or []]  # type: ignore[attr-defined]
+            for s, spec in graph.items()
+        }
+
+    def source_files(self, service: str) -> list[str]:
+        return list(self._source.get(service, []))
 
     @property
     def services(self) -> set[str]:

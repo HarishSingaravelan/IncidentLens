@@ -140,6 +140,25 @@ curl -X POST localhost/api/incidents/<id>/ask -H 'Content-Type: application/json
 - **Deploys aren't guilty by recency:** the prompt requires a diff that explains the errors. The S8 decoy (a harmless deploy right before a provider outage) is answered correctly.
 - **Never empty-handed:** if every LLM is down, the incident is still produced with full evidence and rule-based suspects.
 
+## From diagnosis to a reviewed fix (human-in-the-loop)
+
+Diagnosis is only half the job. A responder can turn a confirmed hypothesis into a proposed code fix, with **two human approval gates** and nothing deployed automatically:
+
+```
+👤 gate 1: "Approve & propose fix" on a hypothesis
+      │
+      ▼
+ generate ─▶ validate ──pass──▶ review ⏸ ───────────── 👤 gate 2: approve / request changes / reject
+    ▲           │ fail                │ approve ─▶ patch published (.patch, `git apply`, open a PR)
+    └── repair ─┘ (≤3 attempts)       │ revise  ─▶ comment fed back ─▶ generate
+                                      └ reject  ─▶ nothing changes
+```
+
+- **LangGraph workflow** (`backend/app/remediation/graph.py`) with `interrupt()` for the approval step and a **Postgres checkpointer** (`langgraph-checkpoint-postgres`): the run pauses with its full state saved, and a later worker job resumes it with the decision, even after a restart.
+- **The model only sees and edits the failing service's own files** (`source:` in `data/topology.yaml`, mounted read-only). Edits are applied to in-memory copies, never the real files.
+- **"Compile" step** (`backend/app/remediation/sandbox.py`): the patch must apply cleanly, compile with Python's compiler, stay small (≤80 changed lines), touch only allowed files and introduce no dangerous calls or imports (`subprocess`, `eval`...). Failures are fed back to the model for a repair turn.
+- **Auditable:** who approved the diagnosis, who approved/rejected the patch and why, all stored with the remediation. Approving the diagnosis also confirms the root-cause label for the eval set.
+
 ## Retrieval
 
 ```

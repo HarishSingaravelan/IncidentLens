@@ -6,7 +6,7 @@ from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app import observability
-from app.api import auth, deploys, evals, health, incidents, knowledge, webhooks
+from app.api import auth, deploys, evals, health, incidents, knowledge, remediations, webhooks
 from app.config import get_settings
 from app.db import engine
 from app.logging import configure_logging
@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
         deploys.router,
         knowledge.router,
         incidents.router,
+        remediations.router,
         auth.router,
         evals.router,
     ):

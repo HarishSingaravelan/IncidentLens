@@ -161,3 +161,38 @@ export type EvalRun = {
   metrics: Record<string, unknown>
   created_at: string
 }
+
+export type RemediationStatus =
+  | 'generating'
+  | 'validating'
+  | 'awaiting_approval'
+  | 'processing'
+  | 'approved'
+  | 'rejected'
+  | 'failed'
+
+export type RemediationCheck = { name: string; ok: boolean; detail: string }
+
+export type Remediation = {
+  id: string
+  incident_id: string
+  hypothesis_id: string | null
+  service: string | null
+  status: RemediationStatus
+  requested_by: string
+  proposal: {
+    summary?: string
+    explanation?: string
+    risk?: 'low' | 'medium' | 'high'
+    rollback?: string
+    tests?: string[]
+  } | null
+  diff: string | null
+  checks: RemediationCheck[]
+  attempts: number
+  revisions: number
+  error: string | null
+  decisions: { action: string; comment?: string | null; user: string; at: string }[]
+  created_at: string
+  updated_at: string | null
+}

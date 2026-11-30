@@ -1,14 +1,19 @@
 # Service dependency graph of the demo shop. Used to relate alerts, deploys and evidence
 # across services (an inventory deploy can break orders; a payments alert can surface at gateway).
+# `source`: files a proposed fix may change, relative to REMEDIATION_SOURCE_ROOT.
 services:
   gateway:
+    source: [shop/gateway.py]
     calls: [orders]
   orders:
+    source: [shop/orders.py]
     calls: [inventory, payments]
     uses: [shop-redis]
   payments:
+    source: [shop/payments.py]
     calls: [payment-provider]
   inventory:
+    source: [shop/inventory.py]
     calls: []
   shop-redis:
     calls: []

@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     semantic_cache_threshold: float = 0.97
     semantic_cache_ttl_s: int = 1800
 
+    # ---- remediation (fix proposals, human-approved) ----
+    # read-only checkout of the services' source; files per service come from topology.yaml
+    remediation_source_root: str = "/src"
+    remediation_max_attempts: int = 3  # generate -> validate loops before giving up
+    remediation_max_revisions: int = 2  # "request changes" rounds per remediation
+    remediation_max_changed_lines: int = 80
+
     # ---- knowledge base / ingestion ----
     data_dir: str = "/data"
     model_cache_dir: str = "/models"
@@ -82,6 +89,14 @@ class Settings(BaseSettings):
     chunker: str = "heading_aware"
     chunk_size: int = 300  # approximate tokens
     chunk_overlap: int = 40
+
+    @property
+    def postgres_dsn(self) -> str:
+        """Plain libpq DSN (psycopg), used by the LangGraph Postgres checkpointer."""
+        return (
+            f"postgresql://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
 
     @property
     def database_url(self) -> str:

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
+import { RemediationPanel } from '../components/RemediationPanel'
 import { TimelineChart } from '../components/TimelineChart'
 import {
   Button,
@@ -14,6 +15,7 @@ import {
   StatusBadge,
 } from '../components/ui'
 import { kindLabel } from '../lib/evidence'
+import { ACTIVE, useRemediations } from '../lib/remediations'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/authContext'
 import { clock, duration, pct, seconds } from '../lib/format'
@@ -45,6 +47,9 @@ export function IncidentDetail() {
     queryFn: () => api<Timeline>(`/incidents/${id}/timeline`),
     refetchInterval: detail.data && !detail.data.resolved_at ? 15000 : false, // live while ongoing
   })
+
+  const remediations = useRemediations(id)
+  const fixBusy = ACTIVE.includes(remediations.data?.[0]?.status ?? 'approved')
 
   const analyzing = detail.data?.status === 'analyzing'
   const events = useIncidentEvents(id, analyzing)
@@ -151,11 +156,13 @@ export function IncidentDetail() {
                     verdict={inc.feedback.filter((f) => f.hypothesis_id === h.id).at(-1)?.verdict}
                     onCite={focus}
                     canGiveFeedback={can('responder')}
+                    fixBusy={fixBusy}
                   />
                 ))}
               </ol>
             )}
           </Card>
+          <RemediationPanel incidentId={id} canAct={can('responder')} />
           {can('responder') && <AskPanel incidentId={id} onCite={focus} />}
         </div>
 
@@ -199,8 +206,9 @@ function HypothesisCard(props: {
   verdict?: string
   onCite: (id: string) => void
   canGiveFeedback: boolean
+  fixBusy: boolean
 }) {
-  const { incidentId, h, confirmed, verdict, onCite, canGiveFeedback } = props
+  const { incidentId, h, confirmed, verdict, onCite, canGiveFeedback, fixBusy } = props
   const qc = useQueryClient()
   const feedback = useMutation({
     mutationFn: (v: 'correct' | 'wrong') =>
@@ -209,6 +217,19 @@ function HypothesisCard(props: {
         json: { verdict: v, hypothesis_id: h.id },
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['incident', incidentId] }),
+  })
+  // gate 1: confirming the diagnosis starts the fix workflow
+  const proposeFix = useMutation({
+    mutationFn: () =>
+      api(`/incidents/${incidentId}/remediations`, {
+        method: 'POST',
+        json: { hypothesis_id: h.id },
+      }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['incident', incidentId] }),
+        qc.invalidateQueries({ queryKey: ['remediations', incidentId] }),
+      ]),
   })
 
   return (
@@ -273,9 +294,18 @@ function HypothesisCard(props: {
           >
             👎 Wrong
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => proposeFix.mutate()}
+            disabled={proposeFix.isPending || fixBusy}
+            title={fixBusy ? 'A fix for this incident is already in progress' : undefined}
+          >
+            ✅ Approve & propose fix
+          </Button>
           {verdict && <span className="text-xs text-slate-500">You marked: {verdict}</span>}
         </div>
       )}
+      {proposeFix.error && <ErrorNote error={proposeFix.error} />}
     </li>
   )
 }

@@ -210,3 +210,35 @@ class LLMCall(TimestampMixin, Base):
     incident_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("incidents.id", ondelete="SET NULL"), index=True
     )
+
+
+class Remediation(TimestampMixin, Base):
+    """A proposed code fix for a confirmed hypothesis, gated by human approval.
+
+    Lifecycle (driven by the LangGraph workflow in app/remediation/graph.py):
+    generating -> validating -> awaiting_approval -> approved | rejected
+    (validation failure loops back to generating; "request changes" loops back with feedback;
+    failed = the model couldn't produce a valid patch within its attempts).
+    """
+
+    __tablename__ = "remediations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    incident_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), index=True
+    )
+    hypothesis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("hypotheses.id", ondelete="SET NULL")
+    )
+    service: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), index=True, default="generating")
+    requested_by: Mapped[str] = mapped_column(String(128))
+    proposal: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # summary, risk, rollback...
+    diff: Mapped[str | None] = mapped_column(Text)
+    checks: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    revisions: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    # human decisions, newest last: {action, comment, user, at}
+    decisions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

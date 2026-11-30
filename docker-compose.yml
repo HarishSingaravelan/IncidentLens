@@ -17,6 +17,7 @@ x-backend-env: &backend-env
   volumes:
     - ./data:/data # knowledge base (runbooks, postmortems, uploads)
     - models:/models # embedding model files, downloaded once and shared
+    - ./victim/shop:/src/shop:ro # service source the remediation agent may propose fixes for
 
 services:
   traefik:
