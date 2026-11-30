@@ -21,4 +21,6 @@ class FixProposal(BaseModel):
     tests: list[str] = Field(
         default_factory=list, description="how to verify the fix after deploying, 1-3 items"
     )
-    edits: list[Edit] = Field(min_length=1, max_length=6)
+    edits: list[Edit] = Field(
+        min_length=1, max_length=3, description="prefer ONE small edit; at most three"
+    )

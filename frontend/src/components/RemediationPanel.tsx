@@ -49,7 +49,8 @@ export function RemediationPanel({ incidentId, canAct }: { incidentId: string; c
         r.service && (
           <span className="text-xs text-slate-500">
             {r.service} · requested by {r.requested_by}
-            {(list.data?.length ?? 0) > 1 && ` · ${list.data!.length} attempts so far`}
+            {(list.data?.length ?? 0) > 1 &&
+              ` · ${list.data!.length} fix requests for this incident`}
           </span>
         )
       }
@@ -139,9 +140,15 @@ function Proposal({ r }: { r: Remediation }) {
         {r.checks.map((c) => (
           <li
             key={c.name}
-            className={c.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700'}
+            className={
+              c.ok
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : c.warning
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : 'text-red-700 dark:text-red-400'
+            }
           >
-            {c.ok ? '✓' : '✗'} {c.name}
+            {c.ok ? '✓' : c.warning ? '⚠' : '✗'} {c.name}
             {c.detail && <span className="text-slate-500"> ({c.detail})</span>}
           </li>
         ))}

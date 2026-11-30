@@ -1,5 +1,6 @@
 """Remediation API: approve a diagnosis -> get a checked fix -> approve the fix -> download it."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import Responder, Viewer
+from app.config import get_settings
 from app.db import get_session
 from app.models import Feedback, Hypothesis, Incident, Remediation
 from app.queue import get_queue
@@ -151,10 +153,18 @@ async def download_patch(
     header = (
         f"# IncidentLens fix for incident {rem.incident_id}\n"
         f"# {(rem.proposal or {}).get('summary', '')}\n"
-        f"# approved by {approver}; apply with: git apply <this file>\n"
+        f"# approved by {approver}; from the repo root: git apply <this file>\n"
+    )
+    prefix = get_settings().remediation_patch_prefix
+    # sandbox paths are relative to the source root; make them relative to the repo root
+    body = re.sub(
+        r"^(---|\+\+\+) ([ab])/",
+        lambda m: f"{m.group(1)} {m.group(2)}/{prefix}",
+        rem.diff,
+        flags=re.MULTILINE,
     )
     return PlainTextResponse(
-        header + rem.diff,
+        header + body,
         media_type="text/x-diff",
         headers={"Content-Disposition": f'attachment; filename="fix-{str(rem.id)[:8]}.patch"'},
     )

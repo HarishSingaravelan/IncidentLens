@@ -171,7 +171,7 @@ export type RemediationStatus =
   | 'rejected'
   | 'failed'
 
-export type RemediationCheck = { name: string; ok: boolean; detail: string }
+export type RemediationCheck = { name: string; ok: boolean; detail: string; warning?: boolean }
 
 export type Remediation = {
   id: string

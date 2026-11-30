@@ -22,9 +22,10 @@ class Check:
     name: str
     ok: bool
     detail: str = ""
+    warning: bool = False  # shown to the reviewer, but doesn't block the patch
 
     def as_dict(self) -> dict[str, object]:
-        return {"name": self.name, "ok": self.ok, "detail": self.detail}
+        return {"name": self.name, "ok": self.ok, "detail": self.detail, "warning": self.warning}
 
 
 @dataclass
@@ -35,10 +36,10 @@ class SandboxResult:
 
     @property
     def ok(self) -> bool:
-        return all(c.ok for c in self.checks)
+        return all(c.ok or c.warning for c in self.checks)
 
     def errors(self) -> list[str]:
-        return [f"{c.name}: {c.detail}" for c in self.checks if not c.ok]
+        return [f"{c.name}: {c.detail}" for c in self.checks if not (c.ok or c.warning)]
 
 
 def _locate(src: str, search: str) -> tuple[int, int] | None:
@@ -118,21 +119,40 @@ def apply_and_check(
             f"not editable: {', '.join(unknown)}; allowed: {', '.join(sources)}" if unknown else "",
         )
     )
-    misses = []
+    # Edits are applied one at a time. One that doesn't match, or that breaks compilation, is
+    # dropped and reported instead of sinking the whole patch: small models often get one edit
+    # right and another wrong. The reviewer sees exactly what was dropped and why.
+    applied, skipped = 0, []
     for i, e in enumerate(edits, 1):
         if e.file not in current:
             continue
-        loc = _locate(current[e.file], e.search)
+        src = current[e.file]
+        loc = _locate(src, e.search)
         if loc is None:
-            misses.append(f"edit {i} ({e.file}): `search` text not found exactly once")
+            skipped.append(f"edit {i} ({e.file}): `search` text not found exactly once")
             continue
         a, b = loc
-        block = current[e.file][a:b]
-        replacement = (
-            e.replace if current[e.file].count(e.search) == 1 else _reindent(block, e.replace)
+        block = src[a:b]
+        replacement = e.replace if src.count(e.search) == 1 else _reindent(block, e.replace)
+        candidate = src[:a] + replacement + src[b:]
+        try:
+            compile(candidate, e.file, "exec")
+        except SyntaxError as err:
+            skipped.append(f"edit {i} ({e.file}): would not compile (line {err.lineno}: {err.msg})")
+            continue
+        current[e.file] = candidate
+        applied += 1
+    if skipped:
+        checks.append(
+            Check(
+                "all proposed edits used",
+                False,
+                f"{applied} of {len(edits)} applied; dropped: " + "; ".join(skipped),
+                warning=applied > 0,  # blocking only if nothing usable is left
+            )
         )
-        current[e.file] = current[e.file][:a] + replacement + current[e.file][b:]
-    checks.append(Check("edits apply cleanly", not misses, "; ".join(misses)))
+    else:
+        checks.append(Check("all proposed edits used", True, f"{applied} of {len(edits)} applied"))
 
     changed = {p: s for p, s in current.items() if s != sources[p]}
     diff = "".join(

@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     remediation_max_attempts: int = 3  # generate -> validate loops before giving up
     remediation_max_revisions: int = 2  # "request changes" rounds per remediation
     remediation_max_changed_lines: int = 80
+    # where the source root sits in the repo, so a downloaded patch applies from the repo root
+    remediation_patch_prefix: str = "victim/"
 
     # ---- knowledge base / ingestion ----
     data_dir: str = "/data"

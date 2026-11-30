@@ -56,11 +56,12 @@ def test_sandbox_tolerates_reindented_search() -> None:
 
 def test_sandbox_rejects_bad_patches() -> None:
     res = apply_and_check(SRC, [Edit(file="shop/payments.py", search="pool =", replace="pool = (")])
-    assert not check("compiles", res).ok
+    assert not res.ok and "would not compile" in check("all proposed edits used", res).detail
     res = apply_and_check(SRC, [Edit(file="shop/common.py", search="x", replace="y")])
     assert not check("only allowed files", res).ok
     res = apply_and_check(SRC, [Edit(file="shop/payments.py", search="nope", replace="y")])
-    assert not check("edits apply cleanly", res).ok
+    assert not check("all proposed edits used", res).ok
+    assert not res.ok  # nothing usable left: blocking
     res = apply_and_check(
         SRC,
         [
@@ -152,3 +153,41 @@ async def test_gives_up_after_max_attempts() -> None:
     updates = await run_flow([bad, bad, bad], [])
     assert statuses(updates)[-1] == "failed"
     assert "not found" in updates[-1]["error"]
+
+
+def test_sandbox_keeps_good_edits_and_warns_about_dropped_ones() -> None:
+    res = apply_and_check(
+        SRC,
+        [
+            Edit(
+                file="shop/payments.py",
+                search="pool = DBPool(size=8, acquire_timeout=2.0)",
+                replace="pool = DBPool(size=16, acquire_timeout=2.0)",
+            ),
+            Edit(
+                file="shop/payments.py",
+                search="async def charge(c):",
+                replace="async def charge(c):\nbroken(",
+            ),
+            Edit(file="shop/payments.py", search="invented line", replace="x"),
+        ],
+    )
+    assert res.ok  # one good edit survives; the two bad ones are reported, not fatal
+    used = check("all proposed edits used", res)
+    assert used.warning and "1 of 3 applied" in used.detail and "would not compile" in used.detail
+    assert "+pool = DBPool(size=16" in res.diff and "broken(" not in res.diff
+
+
+async def test_resubmitting_the_sent_back_patch_is_caught() -> None:
+    same = proposal(
+        "pool = DBPool(size=8, acquire_timeout=2.0)", "pool = DBPool(size=64, acquire_timeout=2.0)"
+    )
+    other = proposal(
+        "pool = DBPool(size=8, acquire_timeout=2.0)", "pool = DBPool(size=12, acquire_timeout=2.0)"
+    )
+    updates = await run_flow(
+        [same, same, other], [{"action": "revise", "comment": "64 is too many"}]
+    )
+    # after "revise": the copy fails the check, the repair turn produces a different patch
+    assert statuses(updates)[-1] == "awaiting_approval"
+    assert "+pool = DBPool(size=12" in updates[-1]["diff"]
