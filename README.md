@@ -4,7 +4,7 @@
 
 > Status: **Phases 1–12 complete.** Measured results below; details in [eval/EXPERIMENTS.md](eval/EXPERIMENTS.md) and [loadtest/RESULTS.md](loadtest/RESULTS.md). See [plan.md](plan.md) for the full roadmap.
 
-**Demo:** [3-minute narrated walkthrough (MP4)](docs/demo/incidentlens-demo.mp4) of a live S1 incident (payments leaks DB connections → correct root cause ranked #1). Run it yourself with [docs/DEMO.md](docs/DEMO.md).
+**Demo:** [3-minute narrated walkthrough (MP4)](docs/demo/incidentlens-demo.mp4) of a live S1 incident (payments leaks DB connections → correct root cause ranked #1). Run it yourself with [docs/DEMO.md](docs/DEMO.md). Moving to AWS (ECS Fargate, RDS + pgvector, Bedrock, AgentCore): [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
 
 ## Results at a glance
 
