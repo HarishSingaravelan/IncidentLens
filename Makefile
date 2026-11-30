@@ -102,8 +102,8 @@ loadtest-off: ## back to normal LLM providers and rate limit
 capture-replays: ## record replay eval cases from live scenario runs (~2 h)
 	python scripts/capture_replays.py
 
-demo-video: ## record a narrated UI walkthrough MP4 (make demo-video ID=<incident id>), needs playwright edge-tts imageio-ffmpeg
-	python scripts/record_demo.py $(ID)
+demo-video: ## record a narrated walkthrough MP4 (make demo-video ID=<incident id> [VARIANT=short]), needs playwright edge-tts imageio-ffmpeg
+	python scripts/record_demo.py $(ID) --variant $(or $(VARIANT),full)
 
 # ---------- database ----------
 migrate: ## apply migrations

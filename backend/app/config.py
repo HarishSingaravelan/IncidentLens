@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # ---- remediation (fix proposals, human-approved) ----
     # read-only checkout of the services' source; files per service come from topology.yaml
     remediation_source_root: str = "/src"
+    # writing code needs a bigger model than ranking causes: llama3.2 3B mostly invents the
+    # code it quotes, llama3 8B produced a valid patch 3/3 times on the same prompt ("" = same
+    # model as analysis)
+    remediation_ollama_model: str = "llama3:latest"
     remediation_max_attempts: int = 3  # generate -> validate loops before giving up
     remediation_max_revisions: int = 2  # "request changes" rounds per remediation
     remediation_max_changed_lines: int = 80

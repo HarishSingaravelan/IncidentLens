@@ -1,6 +1,6 @@
 # Running the demo
 
-A recorded walkthrough lives in [demo/incidentlens-demo.mp4](demo/incidentlens-demo.mp4) (3 min, with voice-over). It plays in any video player. This page explains how to run the same demo live and how to record your own.
+Two narrated recordings: [demo/incidentlens-short.mp4](demo/incidentlens-short.mp4) (short: incident → root cause → reviewed fix) and [demo/incidentlens-demo.mp4](demo/incidentlens-demo.mp4) (full walkthrough). They play in any video player. This page explains how to run the same demo live and how to record your own.
 
 ## 1. Start everything (about 3 minutes)
 
@@ -62,10 +62,11 @@ make victim-down        # stop everything (data volumes are kept)
 
 ```bash
 pip install playwright edge-tts imageio-ffmpeg && python -m playwright install chromium   # once
-make demo-video ID=<incident id>        # writes docs/demo/incidentlens-demo.mp4
+make demo-video ID=<incident id>                 # full: docs/demo/incidentlens-demo.mp4
+make demo-video ID=<incident id> VARIANT=short   # short: docs/demo/incidentlens-short.mp4
 ```
 
-The script ([scripts/record_demo.py](../scripts/record_demo.py)) drives a headless Chromium through the same nine steps with a synthesised voice-over (edge-tts; only the narration text is sent to Microsoft's speech service), then muxes voice and video into an MP4 with ffmpeg. Edit the `SCRIPT` lines in it to change what is said.
+The script ([scripts/record_demo.py](../scripts/record_demo.py)) drives a headless Chromium through the walkthrough, including the fix workflow (approve diagnosis → patch → request changes / approve), with a synthesised voice-over. Waits on the local model are fast-forwarded with a visible badge (edge-tts; only the narration text is sent to Microsoft's speech service), then muxes voice and video into an MP4 with ffmpeg. Edit the `SCRIPT` lines in it to change what is said.
 
 **Yourself, with your voice** (better for interviews and LinkedIn):
 

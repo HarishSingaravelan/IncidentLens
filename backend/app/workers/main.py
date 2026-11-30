@@ -54,7 +54,12 @@ async def startup(ctx: dict[str, Any]) -> None:
     get_embedder()  # load the model once at boot, not on the first job
     ctx["http"] = httpx.AsyncClient(timeout=20, limits=httpx.Limits(max_connections=50))
     saver, ctx["checkpoint_pool"] = await remediation.open_checkpointer()
-    gateway = LLMGateway(build_providers(s, ctx["http"]), s)
+    fix_settings = (
+        s.model_copy(update={"ollama_model": s.remediation_ollama_model})
+        if s.remediation_ollama_model
+        else s
+    )
+    gateway = LLMGateway(build_providers(fix_settings, ctx["http"]), fix_settings)
     ctx["remediation_graph"] = build_graph(gateway, remediation.db_update, saver)
 
 

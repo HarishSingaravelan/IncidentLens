@@ -42,6 +42,14 @@ class SandboxResult:
         return [f"{c.name}: {c.detail}" for c in self.checks if not (c.ok or c.warning)]
 
 
+def _unescape(text: str) -> str:
+    """Small models sometimes double-escape the code they quote (a literal backslash-n instead
+    of a line break). Undo that only when the text has no real line breaks at all."""
+    if "\n" not in text and "\\n" in text:
+        return text.replace("\\n", "\n").replace("\\t", "    ")
+    return text
+
+
 def _locate(src: str, search: str) -> tuple[int, int] | None:
     """Exact match first; then a match that ignores trailing whitespace and indentation
     differences per line (small models often re-indent the snippet they quote)."""
@@ -127,6 +135,10 @@ def apply_and_check(
         if e.file not in current:
             continue
         src = current[e.file]
+        e = Edit(file=e.file, search=_unescape(e.search), replace=_unescape(e.replace))
+        if e.search.strip() == e.replace.strip():
+            skipped.append(f"edit {i} ({e.file}): `replace` is identical to `search` (no change)")
+            continue
         loc = _locate(src, e.search)
         if loc is None:
             skipped.append(f"edit {i} ({e.file}): `search` text not found exactly once")

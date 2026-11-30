@@ -2,9 +2,9 @@
 
 **An on-call incident copilot.** When an alert fires, IncidentLens pulls the surrounding logs, recent deploys, matching runbooks and similar past incidents, then returns a ranked list of likely root causes, each backed by evidence.
 
-> Status: **Phases 1–12 complete.** Measured results below; details in [eval/EXPERIMENTS.md](eval/EXPERIMENTS.md) and [loadtest/RESULTS.md](loadtest/RESULTS.md). See [plan.md](plan.md) for the full roadmap.
+> Status: **Phases 1–12 complete, plus human-approved fix proposals.** Measured results below; details in [eval/EXPERIMENTS.md](eval/EXPERIMENTS.md) and [loadtest/RESULTS.md](loadtest/RESULTS.md). See [plan.md](plan.md) for the full roadmap.
 
-**Demo:** [3-minute narrated walkthrough (MP4)](docs/demo/incidentlens-demo.mp4) of a live S1 incident (payments leaks DB connections → correct root cause ranked #1). Run it yourself with [docs/DEMO.md](docs/DEMO.md). Moving to AWS (ECS Fargate, RDS + pgvector, Bedrock, AgentCore): [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
+**Demo videos (narrated):** [short, ~1.5 min](docs/demo/incidentlens-short.mp4) · [full walkthrough](docs/demo/incidentlens-demo.mp4): a live incident from alert to ranked root cause to a reviewed, approved fix. Run it yourself: [Getting started](#getting-started). Moving to AWS (ECS Fargate, RDS + pgvector, Bedrock, AgentCore): [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
 
 ## Results at a glance
 
@@ -33,29 +33,105 @@ browser ──► Traefik :80 ──┬── /api/*  ──► api (FastAPI, N 
                                                     worker (arq) ───────┘
 ```
 
-- **Stateless API replicas** behind Traefik, which only routes to replicas whose `/api/readyz` passes.
+- **Stateless API replicas** behind Traefik, which routes to every replica whose liveness check (`/api/healthz`) passes. Readiness (`/api/readyz`) is only used for start-up ordering, so a slow database can't empty the pool (a load-test finding).
 - **Postgres + pgvector** stores the vectors (HNSW index), the full-text index (GIN on `tsvector`) and the relational data, all in one transactional store.
 - **Background workers** (arq on Redis) handle ingestion and incident analysis, so webhooks return immediately.
 
-## Quick start
+## Getting started
 
-Requirements: Docker Desktop. Optional: [Ollama](https://ollama.com) and a free [Gemini API key](https://aistudio.google.com/apikey).
+Everything runs locally in Docker. No cloud account is needed and nothing costs money.
+
+### 1. Install the prerequisites (once)
+
+| Tool | Why | Notes |
+|---|---|---|
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | runs every service | start it and wait until it says *running* |
+| [Ollama](https://ollama.com) | the local LLM | then `ollama pull llama3.2:3b` (the analyser); `ollama pull llama3` is only needed for evals |
+| Python 3.12 | chaos and deploy scripts, evals | |
+| `make` | short commands | macOS/Linux: built in. Windows: from MSYS2 or Git for Windows; see the Windows note below |
+
+Optional: a free [Gemini API key](https://aistudio.google.com/apikey). Without one, everything uses Ollama.
+
+### 2. Configure (once)
 
 ```bash
-cp .env.example .env        # add GEMINI_API_KEY if you have one
-docker compose up -d --build
+cp .env.example .env      # optionally set GEMINI_API_KEY=...; change the demo passwords before sharing the machine
 ```
 
-Sign in with a demo user from `BOOTSTRAP_USERS` in `.env` (for example `oncall` / `change-me-oncall`, a responder). Set `AUTH_ENABLED=false` to skip login locally.
+### 3. Start everything
+
+```bash
+make victim-up            # IncidentLens + the demo shop + Prometheus, Alertmanager, Loki, Grafana (~3 min the first time)
+curl localhost/api/readyz # wait for "status":"ready"
+make seed                 # first time only: ingest runbooks and postmortems into the knowledge base
+```
+
+Open **http://localhost** and sign in as `oncall` / `change-me-oncall` (users come from `BOOTSTRAP_USERS` in `.env`: `admin` and `viewer` also exist).
+
+### 4. Break something and watch it work
+
+```bash
+make chaos-list           # the 8 failure scenarios
+make chaos S=S1           # payments starts leaking database connections
+```
+
+| After | What happens | Where to look |
+|---|---|---|
+| ~30 s | Prometheus alert rules fire | http://localhost:9090/alerts |
+| ~40 s | Alertmanager calls the webhook; one incident is opened | http://localhost (Incidents) |
+| ~80 s | ranked root causes with cited evidence | the incident page |
+
+On the incident page you can:
+- ask follow-up questions
+- mark a hypothesis right or wrong
+- click **✅ Approve & propose fix**: the AI writes a patch, compiles and checks it, then waits for you to **approve**, **request changes** or **reject** it, then offers the `.patch` file to download
+
+### 5. Clean up
+
+```bash
+make chaos-reset          # clear the fault
+make victim-down          # stop everything (data is kept; `down -v` would delete it)
+```
+
+### Useful pages
 
 | URL | What |
 |---|---|
-| http://localhost | Web UI: incidents, timeline, hypotheses, Q&A, knowledge playground |
+| http://localhost | IncidentLens UI |
 | http://localhost/api/docs | API docs (OpenAPI) |
-| http://localhost/api/readyz | Readiness (Postgres + Redis) |
+| http://localhost:9090 | Prometheus (Alerts, Status → Target health, Query) |
+| http://localhost:3000 | Grafana: ☰ → Dashboards → IncidentLens; Explore → Loki for logs |
+| http://localhost:9093 | Alertmanager |
 | http://localhost:8080 | Traefik dashboard |
 
-Scale the API horizontally: `docker compose up -d --scale api=4`.
+### Windows note
+
+In **PowerShell**, make `make` available for the current window (MSYS2 path shown):
+
+```powershell
+$env:Path = "C:\msys64\usr\bin;" + $env:Path
+```
+
+In **Git Bash**: `export PATH="/c/msys64/usr/bin:$PATH"`. If `make` still isn't available, every target is a plain command you can run directly; `make help` lists them all, for example:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.victim.yml up -d --build   # = make victim-up
+docker compose -f docker-compose.yml -f docker-compose.victim.yml down            # = make victim-down
+python victim/chaos.py run S1                                                     # = make chaos S=S1
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `make: command not found` | see the Windows note, or run the underlying command |
+| `cannot connect to the Docker daemon` / 500 errors from Docker | start or restart Docker Desktop |
+| No incident 3 minutes after `make chaos` | `make chaos-status`; check http://localhost:9093; `make logs S=api` |
+| Hypotheses say "degraded" | the LLM wasn't reachable: is Ollama running (`curl localhost:11434/api/tags`)? |
+| localhost still answers after stopping | the stop command didn't run; `docker ps` should be empty |
+| Port 80 in use | stop the other web server, or change Traefik's port in `docker-compose.yml` |
+
+More: [docs/DEMO.md](docs/DEMO.md) (demo walkthrough and talk track). Scale the API horizontally with `docker compose up -d --scale api=4`.
 
 ## The demo shop (the system being watched)
 
@@ -157,6 +233,7 @@ Diagnosis is only half the job. A responder can turn a confirmed hypothesis into
 - **LangGraph workflow** (`backend/app/remediation/graph.py`) with `interrupt()` for the approval step and a **Postgres checkpointer** (`langgraph-checkpoint-postgres`): the run pauses with its full state saved, and a later worker job resumes it with the decision, even after a restart.
 - **The model only sees and edits the failing service's own files** (`source:` in `data/topology.yaml`, mounted read-only). Edits are applied to in-memory copies, never the real files.
 - **"Compile" step** (`backend/app/remediation/sandbox.py`): the patch must apply cleanly, compile with Python's compiler, stay small (≤80 changed lines), touch only allowed files and introduce no dangerous calls or imports (`subprocess`, `eval`...). Failures are fed back to the model for a repair turn.
+- **A bigger model writes the code:** analysis runs on llama3.2 3B, but fixes use llama3 8B (`REMEDIATION_OLLAMA_MODEL`). In testing, the 3B model mostly invented the code it quoted, while 8B produced a valid patch 3 out of 3 times on the same prompt.
 - **Auditable:** who approved the diagnosis, who approved/rejected the patch and why, all stored with the remediation. Approving the diagnosis also confirms the root-cause label for the eval set.
 
 ## Retrieval

@@ -191,3 +191,16 @@ async def test_resubmitting_the_sent_back_patch_is_caught() -> None:
     # after "revise": the copy fails the check, the repair turn produces a different patch
     assert statuses(updates)[-1] == "awaiting_approval"
     assert "+pool = DBPool(size=12" in updates[-1]["diff"]
+
+
+def test_sandbox_undoes_double_escaping_and_ignores_no_op_edits() -> None:
+    escaped = "pool = DBPool(size=8, acquire_timeout=2.0)\napp = 1"  # literal backslash-n
+    src = {"shop/payments.py": "pool = DBPool(size=8, acquire_timeout=2.0)\napp = 1\n"}
+    res = apply_and_check(
+        src, [Edit(file="shop/payments.py", search=escaped, replace=escaped.replace("8", "16"))]
+    )
+    assert res.ok, res.errors()
+    noop = apply_and_check(
+        src, [Edit(file="shop/payments.py", search="app = 1", replace="app = 1")]
+    )
+    assert "identical" in check("all proposed edits used", noop).detail
