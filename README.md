@@ -4,7 +4,13 @@
 
 > Status: **Phases 1–12 complete, plus human-approved fix proposals.** Measured results below; details in [eval/EXPERIMENTS.md](eval/EXPERIMENTS.md) and [loadtest/RESULTS.md](loadtest/RESULTS.md). See [plan.md](plan.md) for the full roadmap.
 
-**Demo videos (narrated):** [short, ~1.5 min](docs/demo/incidentlens-short.mp4) · [full walkthrough](docs/demo/incidentlens-demo.mp4): a live incident from alert to ranked root cause to a reviewed, approved fix. Run it yourself: [Getting started](#getting-started). Moving to AWS (ECS Fargate, RDS + pgvector, Bedrock, AgentCore): [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
+## Demo (4 min, narrated)
+
+[![IncidentLens demo: a live incident from alert to ranked root cause to a reviewed, approved fix](docs/demo/demo-thumbnail.png)](docs/demo/incidentlens-demo.mp4)
+
+A real fault is injected into a demo shop. Prometheus alerts fire, IncidentLens groups them into one incident and ranks root causes with cited evidence. An engineer approves the diagnosis, the AI proposes a patch that is compiled and checked in a sandbox, and the engineer approves the patch. Click the image to play ([short 1.5-min version](docs/demo/incidentlens-short.mp4)).
+
+Run it yourself: [Getting started](#getting-started). Moving to AWS (ECS Fargate, RDS + pgvector, Bedrock, AgentCore): [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
 
 ## Results at a glance
 
