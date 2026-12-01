@@ -169,3 +169,96 @@ def test_inline_refs_removes_defs() -> None:
     schema = inline_refs(Nested.model_json_schema())
     assert "$defs" not in json.dumps(schema) and "$ref" not in json.dumps(schema)
     assert schema["properties"]["items"]["items"]["properties"]["cause"]["type"] == "string"
+
+
+# ---------- Bedrock provider (no network: a fake boto3 client) ----------
+
+
+class FakeClientError(Exception):
+    """Shaped like botocore.exceptions.ClientError."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.response = {"Error": {"Code": code, "Message": code}}
+
+
+class FakeBedrock:
+    def __init__(self, result: Any) -> None:
+        self.result = result
+        self.kwargs: dict[str, Any] = {}
+
+    def converse(self, **kwargs: Any) -> Any:
+        self.kwargs = kwargs
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+async def test_bedrock_converse_request_and_usage() -> None:
+    from app.llm.providers import BedrockProvider
+
+    fake = FakeBedrock(
+        {
+            "output": {"message": {"content": [{"text": '{"a": 1}'}]}},
+            "usage": {"inputTokens": 120, "outputTokens": 9},
+        }
+    )
+    p = BedrockProvider(get_settings(), client=fake)
+    raw = await p.complete(LLMRequest(system="sys", prompt="hi", purpose="ask", max_tokens=50))
+    assert raw.text == '{"a": 1}' and (raw.prompt_tokens, raw.output_tokens) == (120, 9)
+    assert fake.kwargs["modelId"] == get_settings().bedrock_model
+    assert fake.kwargs["system"] == [{"text": "sys"}]
+    assert fake.kwargs["inferenceConfig"]["maxTokens"] == 50
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("ThrottlingException", RateLimited),
+        ("ServiceUnavailableException", ProviderUnavailable),
+        ("ModelNotReadyException", ProviderUnavailable),
+        ("AccessDeniedException", NotConfigured),  # e.g. account still being verified
+        ("ValidationException", ProviderError),
+    ],
+)
+async def test_bedrock_error_mapping(code: str, expected: type[ProviderError]) -> None:
+    from app.llm.providers import BedrockProvider
+
+    p = BedrockProvider(get_settings(), client=FakeBedrock(FakeClientError(code)))
+    with pytest.raises(expected) as ei:
+        await p.complete(LLMRequest(system="s", prompt="p", purpose="ask"))
+    assert type(ei.value) is expected
+
+
+async def test_bedrock_falls_back_when_not_ready() -> None:
+    """No Bedrock access yet -> skipped without tripping the breaker, fallback answers."""
+    from app.llm.providers import BedrockProvider
+
+    bedrock = BedrockProvider(
+        get_settings(), client=FakeBedrock(FakeClientError("AccessDeniedException"))
+    )
+    backup = Scripted("ollama", ["fine"])
+    gw = LLMGateway([bedrock, backup], get_settings())
+    resp = await gw.complete(LLMRequest(system="s", prompt="p", purpose="ask"))
+    assert resp.provider == "ollama" and resp.fallback_used
+    assert gw.breakers["bedrock"].failures == 0
+
+
+def test_aws_profile_defaults_and_explicit_override() -> None:
+    from app.config import Settings
+
+    s = Settings(_env_file=None, app_profile="aws")
+    assert (s.llm_provider, s.llm_fallback_provider) == ("bedrock", "none")
+    s2 = Settings(_env_file=None, app_profile="aws", llm_fallback_provider="ollama")
+    assert s2.llm_fallback_provider == "ollama"  # an explicit setting beats the profile
+    local = Settings(_env_file=None)
+    assert local.llm_provider == "gemini"
+
+
+def test_remediation_overrides_use_stronger_models() -> None:
+    from app.config import Settings
+
+    s = Settings(_env_file=None, remediation_bedrock_model="us.amazon.nova-pro-v1:0")
+    fix = s.model_copy(update=s.remediation_overrides())
+    assert fix.bedrock_model == "us.amazon.nova-pro-v1:0"
+    assert fix.ollama_model == s.remediation_ollama_model

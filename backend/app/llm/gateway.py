@@ -26,7 +26,13 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, get_settings
 from app.db import SessionLocal
-from app.llm.providers import GeminiProvider, MockProvider, OllamaProvider, Provider
+from app.llm.providers import (
+    BedrockProvider,
+    GeminiProvider,
+    MockProvider,
+    OllamaProvider,
+    Provider,
+)
 from app.llm.types import (
     AllProvidersFailed,
     Attempt,
@@ -235,6 +241,8 @@ def build_providers(s: Settings, client: httpx.AsyncClient) -> list[Provider]:
             return GeminiProvider(s, client)
         if name == "ollama":
             return OllamaProvider(s, client)
+        if name == "bedrock":
+            return BedrockProvider(s)
         return MockProvider(s)
 
     chain = [make(s.llm_provider)]

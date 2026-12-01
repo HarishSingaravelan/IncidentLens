@@ -1,4 +1,5 @@
-"""LLM providers: Gemini (REST), Ollama (local), Mock (load tests). One small interface."""
+"""LLM providers: Gemini (REST), Ollama (local), Bedrock (AWS), Mock (load tests).
+One small interface."""
 
 import asyncio
 import json
@@ -138,6 +139,99 @@ class OllamaProvider:
         return RawCompletion(
             data["message"]["content"], data.get("prompt_eval_count"), data.get("eval_count")
         )
+
+
+class BedrockProvider:
+    """Amazon Bedrock through the Converse API: one request shape for every model family
+    (Nova, Claude, Llama...), so switching models is a config change (BEDROCK_MODEL).
+
+    No API key: boto3 finds credentials the standard way (env vars, ~/.aws profile locally,
+    the task's IAM role on ECS/AgentCore). boto3 is synchronous, so calls run in a thread.
+    Bedrock has no generic JSON mode; the gateway's schema-in-prompt + validation + repair
+    turn handle structure, as for any provider.
+    """
+
+    name = "bedrock"
+    # error codes -> our error taxonomy (what the gateway retries or skips)
+    _THROTTLED = frozenset(
+        {
+            "ThrottlingException",
+            "TooManyRequestsException",
+            "ServiceQuotaExceededException",
+        }
+    )
+    _TRANSIENT = frozenset(
+        {
+            "ServiceUnavailableException",
+            "InternalServerException",
+            "ModelNotReadyException",
+            "ModelTimeoutException",
+        }
+    )
+    _NOT_READY = frozenset(
+        {"AccessDeniedException", "UnrecognizedClientException", "ExpiredTokenException"}
+    )
+
+    def __init__(self, s: Settings, client: Any = None) -> None:
+        self.model = s.bedrock_model
+        self._region = s.aws_region
+        self._timeout = s.llm_timeout_s
+        self._client = client  # injectable for tests; created lazily otherwise
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            import boto3  # optional dependency: only needed when Bedrock is used
+            from botocore.config import Config
+
+            self._client = boto3.client(
+                "bedrock-runtime",
+                region_name=self._region,
+                config=Config(read_timeout=self._timeout, retries={"max_attempts": 1}),
+            )
+        return self._client
+
+    async def complete(self, req: LLMRequest) -> RawCompletion:
+        try:
+            client = self._get_client()
+        except ImportError as e:
+            raise NotConfigured("boto3 not installed (pip install boto3)") from e
+        kwargs: dict[str, Any] = {
+            "modelId": self.model,
+            "system": [{"text": req.system}],
+            "messages": [{"role": "user", "content": [{"text": req.prompt}]}],
+            "inferenceConfig": {"temperature": req.temperature, "maxTokens": req.max_tokens},
+        }
+        try:
+            data = await asyncio.to_thread(client.converse, **kwargs)
+        except Exception as e:  # botocore errors, classified without importing botocore
+            raise self._classify(e) from e
+        try:
+            parts = data["output"]["message"]["content"]
+            text = "".join(p.get("text", "") for p in parts)
+        except (KeyError, TypeError) as e:
+            raise ProviderError(
+                f"bedrock returned no text (stopReason={data.get('stopReason')})"
+            ) from e
+        usage = data.get("usage", {})
+        return RawCompletion(text, usage.get("inputTokens"), usage.get("outputTokens"))
+
+    def _classify(self, e: Exception) -> ProviderError:
+        kind = type(e).__name__
+        code = (
+            getattr(e, "response", {}).get("Error", {}).get("Code", "")
+            if hasattr(e, "response")
+            else ""
+        )
+        msg = f"bedrock {code or kind}: {str(e)[:200]}"
+        if code in self._THROTTLED:
+            return RateLimited(msg)
+        if code in self._TRANSIENT:
+            return ProviderUnavailable(msg)
+        if code in self._NOT_READY or kind in {"NoCredentialsError", "NoRegionError"}:
+            return NotConfigured(msg)  # no access / no credentials: skip to the fallback
+        if kind in {"EndpointConnectionError", "ReadTimeoutError", "ConnectTimeoutError"}:
+            return ProviderUnavailable(msg)
+        return ProviderError(msg)  # ValidationException etc.: our bug, don't retry
 
 
 class MockProvider:

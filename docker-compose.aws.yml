@@ -1,0 +1,17 @@
+# Hybrid mode: the stack still runs locally in Docker, but the LLM is Amazon Bedrock.
+#   make up-aws        (= docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d)
+# Credentials come from your AWS CLI profile (~/.aws, created by `aws configure`), mounted
+# read-only. Nothing secret goes into .env or the image. On AWS itself the task's IAM role
+# replaces this mount.
+x-aws: &aws
+  environment:
+    LLM_PROVIDER: bedrock
+    LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-ollama} # Ollama still covers outages locally
+    AWS_REGION: ${AWS_REGION:-us-east-1}
+    AWS_PROFILE: ${AWS_PROFILE:-default}
+  volumes:
+    - ~/.aws:/home/app/.aws:ro
+
+services:
+  api: *aws
+  worker: *aws

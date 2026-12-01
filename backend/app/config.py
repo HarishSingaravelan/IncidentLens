@@ -1,7 +1,15 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# What APP_PROFILE=aws changes (Phase A: the LLM). Storage, checkpointer and agent runtime
+# switches join this table as later phases land (docs/AWS_PLAN.md).
+AWS_PROFILE_DEFAULTS: dict[str, object] = {
+    "llm_provider": "bedrock",
+    "llm_fallback_provider": "none",  # no local Ollama on AWS
+}
 
 
 class Settings(BaseSettings):
@@ -22,8 +30,20 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
-    llm_provider: Literal["gemini", "ollama", "mock"] = "gemini"
-    llm_fallback_provider: Literal["gemini", "ollama", "mock", "none"] = "ollama"
+    # ---- deployment profile ----
+    # local: Docker + Ollama/Gemini, $0. aws: same code, managed services (docs/AWS_PLAN.md).
+    # The profile only picks defaults; every individual switch below can still be overridden.
+    app_profile: Literal["local", "aws"] = "local"
+
+    llm_provider: Literal["gemini", "ollama", "bedrock", "mock"] = "gemini"
+    llm_fallback_provider: Literal["gemini", "ollama", "bedrock", "mock", "none"] = "ollama"
+    # Amazon Bedrock (credentials: ~/.aws locally, the IAM role on AWS; never in .env)
+    aws_region: str = "us-east-1"
+    # cross-region inference profile id (`aws bedrock list-inference-profiles`), e.g.
+    # us.amazon.nova-micro-v1:0 is cheaper; Anthropic models need a one-time use-case form
+    bedrock_model: str = "us.amazon.nova-lite-v1:0"
+    # fixes need a stronger model than ranking causes ("" = same as bedrock_model)
+    remediation_bedrock_model: str = "us.amazon.nova-pro-v1:0"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://localhost:11434"
@@ -95,6 +115,25 @@ class Settings(BaseSettings):
     chunker: str = "heading_aware"
     chunk_size: int = 300  # approximate tokens
     chunk_overlap: int = 40
+
+    @model_validator(mode="after")
+    def _apply_profile(self) -> "Settings":
+        """APP_PROFILE=aws switches the defaults to managed services. Anything set explicitly
+        (env var or .env) wins, so a single setting can be flipped without the whole profile."""
+        if self.app_profile == "aws":
+            for name, value in AWS_PROFILE_DEFAULTS.items():
+                if name not in self.model_fields_set:
+                    setattr(self, name, value)
+        return self
+
+    def remediation_overrides(self) -> dict[str, str]:
+        """Settings for the fix-writing gateway: a stronger model than analysis uses."""
+        out = {}
+        if self.remediation_ollama_model:
+            out["ollama_model"] = self.remediation_ollama_model
+        if self.remediation_bedrock_model:
+            out["bedrock_model"] = self.remediation_bedrock_model
+        return out
 
     @property
     def postgres_dsn(self) -> str:

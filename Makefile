@@ -47,6 +47,12 @@ victim-up: .env ## start core stack + demo shop + prometheus/alertmanager/loki
 victim-down: ## stop everything (core + demo shop)
 	$(VICTIM) down
 
+victim-up-aws: .env ## like victim-up, but the LLM is Amazon Bedrock (needs `aws configure`)
+	$(VICTIM) -f docker-compose.aws.yml up -d --build
+
+bedrock-check: ## one tiny Bedrock call with your AWS CLI profile (costs a fraction of a cent)
+	aws bedrock-runtime converse --model-id $(or $(MODEL),us.amazon.nova-lite-v1:0) 	  --messages '[{"role":"user","content":[{"text":"Reply with: ok"}]}]' 	  --inference-config '{"maxTokens":10}' --query "{text:output.message.content[0].text,usage:usage}"
+
 victim-logs: ## follow demo shop logs (make victim-logs S=payments)
 	$(VICTIM) logs -f $(or $(S),gateway orders payments inventory)
 
