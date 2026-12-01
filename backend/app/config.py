@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 AWS_PROFILE_DEFAULTS: dict[str, object] = {
     "llm_provider": "bedrock",
     "llm_fallback_provider": "none",  # no local Ollama on AWS
+    "agent_runtime": "agentcore",
 }
 
 
@@ -44,6 +45,10 @@ class Settings(BaseSettings):
     bedrock_model: str = "us.amazon.nova-lite-v1:0"
     # fixes need a stronger model than ranking causes ("" = same as bedrock_model)
     remediation_bedrock_model: str = "us.amazon.nova-pro-v1:0"
+    # where the remediation (fix) agent runs: in the worker, or on Bedrock AgentCore Runtime
+    # (deploy: infra/agentcore/deploy.sh, which prints the ARN)
+    agent_runtime: Literal["local", "agentcore"] = "local"
+    agentcore_runtime_arn: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     ollama_base_url: str = "http://localhost:11434"

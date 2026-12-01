@@ -15,6 +15,7 @@ from app.llm.gateway import LLMGateway, build_providers
 from app.logging import configure_logging
 from app.remediation import runner as remediation
 from app.remediation.graph import build_graph
+from app.remediation.remote import AgentCoreGraph
 
 WORKER_METRICS_PORT = 9100
 
@@ -54,9 +55,15 @@ async def startup(ctx: dict[str, Any]) -> None:
     get_embedder()  # load the model once at boot, not on the first job
     ctx["http"] = httpx.AsyncClient(timeout=20, limits=httpx.Limits(max_connections=50))
     saver, ctx["checkpoint_pool"] = await remediation.open_checkpointer()
-    fix_settings = s.model_copy(update=s.remediation_overrides())
-    gateway = LLMGateway(build_providers(fix_settings, ctx["http"]), fix_settings)
-    ctx["remediation_graph"] = build_graph(gateway, remediation.db_update, saver)
+    if s.agent_runtime == "agentcore":
+        # the fix agent runs on Bedrock AgentCore; state lives in AgentCore Memory
+        ctx["remediation_graph"] = AgentCoreGraph(
+            s.agentcore_runtime_arn, s.aws_region, remediation.db_update
+        )
+    else:
+        fix_settings = s.model_copy(update=s.remediation_overrides())
+        gateway = LLMGateway(build_providers(fix_settings, ctx["http"]), fix_settings)
+        ctx["remediation_graph"] = build_graph(gateway, remediation.db_update, saver)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:

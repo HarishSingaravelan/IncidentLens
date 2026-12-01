@@ -1,0 +1,17 @@
+# Only what the remediation graph needs on AgentCore Runtime (no embeddings, no Postgres
+# checkpointer, no web API). Pinned for reproducible images.
+asyncpg==0.32.0
+bedrock-agentcore==1.30.0
+boto3==1.44.17
+httpx==0.28.1
+langchain-core==1.8.0
+langgraph==1.2.21
+langgraph-checkpoint-aws==1.3.0
+prometheus_client==0.26.0
+pydantic==2.14.3
+pydantic-settings==2.16.3
+PyJWT==2.15.1
+redis==5.3.1
+SQLAlchemy[asyncio]==2.1.8
+structlog==26.1.0
+pgvector==0.5.1
