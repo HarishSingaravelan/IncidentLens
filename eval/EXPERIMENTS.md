@@ -35,12 +35,21 @@ Configs live in `eval/experiments/`. LLM responses are cached, so any run can be
 | v1 pipeline, llama3.2 3B (baseline) | 52.9% | 64.7% | 62.5% | 54.4% | 99.6% | 18 s |
 | v1 pipeline, **llama3 8B** (E9) | 58.8% | **88.2%** | 62.5% | 54.4% | 100% | 47 s |
 | **v2 LangGraph agent**, llama3.2 3B (E12) | **64.7%** | 82.4% | 50.0% | **61.5%** | 99.3% | 9 s* |
+| v1 pipeline, **Amazon Nova Lite** on Bedrock (E13) | 64.7% | 64.7% | 75.0% | 54.4% | 100% | **2.8 s** |
+| v1 pipeline, **Amazon Nova Pro** on Bedrock (E14) | **70.6%** | 76.5% | **87.5%** | 54.4% | 100% | 4.2 s |
 
 \* E12 latency counts only the final structured call; the agent's tool-calling turns run through LangChain and are not included, so real end-to-end latency is higher.
 
 Per scenario (top-1): baseline fails S1 (pool leak), S6 (buggy deploy) and S7 (cache stampede); the 8B model fixes S1 (0% to 100%); the agent fixes S1 and S2/S3 partially. **S6 and S7 fail in every configuration.** Their context recall is 0–50%: the right postmortems are not being retrieved, so these are retrieval/query-construction problems, not model problems. That is the next thing to fix.
 
 What the agent actually does: in 15 of 17 cases it makes exactly **one** extra `search_knowledge` call with a more specific query. Its gain comes from targeted second-round retrieval (context recall +7 pts), not from long tool loops.
+
+**Managed models on Bedrock (E13, E14, Dec 2026).** Same pipeline, prompt and evidence; only the generator changes (`LLM_PROVIDER=bedrock`).
+
+- **Nova Pro is the best analyser measured so far:** top-1 70.6% (+17.7 points over the 3B baseline, +5.9 over the agent) and 87.5% on the deploy decoy, at 4.2 s p50 instead of 18 s on the laptop GPU.
+- **Nova Lite matches the agent's top-1 (64.7%) with a single call**, at 2.8 s. Its top-3 equals its top-1 because it usually returns one confident hypothesis instead of three, which makes it a worse shortlist than llama3 8B (88.2% top-3).
+- **Cost per analysis** (≈3,090 input tokens; 300 output for Lite, 450 for Pro), at launch list prices: Nova Lite ≈ $0.0003, Nova Pro ≈ $0.004. Both full 17-incident runs together cost under $0.10.
+- Context recall is unchanged (54.4%): S6 and S7 still fail on retrieval, which no generator can fix.
 
 **Production decision:** keep the v1 pipeline as default (predictable latency and cost); the agent is available behind `analyzer: agent`. A natural next step is routing: single-service alerts → pipeline, multi-service/low-confidence incidents → agent.
 

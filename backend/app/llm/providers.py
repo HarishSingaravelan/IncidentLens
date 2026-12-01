@@ -197,10 +197,11 @@ class BedrockProvider:
             raise NotConfigured("boto3 not installed (pip install boto3)") from e
         kwargs: dict[str, Any] = {
             "modelId": self.model,
-            "system": [{"text": req.system}],
             "messages": [{"role": "user", "content": [{"text": req.prompt}]}],
             "inferenceConfig": {"temperature": req.temperature, "maxTokens": req.max_tokens},
         }
+        if req.system:  # Bedrock rejects an empty system block; other providers ignore it
+            kwargs["system"] = [{"text": req.system}]
         try:
             data = await asyncio.to_thread(client.converse, **kwargs)
         except Exception as e:  # botocore errors, classified without importing botocore

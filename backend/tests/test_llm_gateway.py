@@ -262,3 +262,13 @@ def test_remediation_overrides_use_stronger_models() -> None:
     fix = s.model_copy(update=s.remediation_overrides())
     assert fix.bedrock_model == "us.amazon.nova-pro-v1:0"
     assert fix.ollama_model == s.remediation_ollama_model
+
+
+async def test_bedrock_omits_empty_system_prompt() -> None:
+    from app.llm.providers import BedrockProvider
+
+    fake = FakeBedrock({"output": {"message": {"content": [{"text": "ok"}]}}, "usage": {}})
+    await BedrockProvider(get_settings(), client=fake).complete(
+        LLMRequest(system="", prompt="p", purpose="ask")
+    )
+    assert "system" not in fake.kwargs

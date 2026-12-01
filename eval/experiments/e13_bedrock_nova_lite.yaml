@@ -1,0 +1,9 @@
+name: e13_bedrock_nova_lite
+description: "E13: Amazon Nova Lite on Bedrock generates (vs local llama3.2 3B); judged by local llama3 8B as before"
+suites: [replay]
+llm:
+  provider: bedrock
+  model: "us.amazon.nova-lite-v1:0"
+judge:
+  provider: ollama
+  model: "llama3:latest"

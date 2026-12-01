@@ -128,6 +128,8 @@ Rules:
 
 Phase A has no cloud cost and makes everything after it easier. Phase G turns the migration into interview material ("same eval harness, new numbers").
 
+**Progress (Dec 2026).** Account on the Free plan ($100 credits), CLI as an IAM user (not root), monthly budget with alerts at $5, $20, $50 actual and $50 forecast (credits excluded, so alerts reflect real usage). Phase A, LLM part, is done: `BedrockProvider` (Converse API), `APP_PROFILE=local|aws`, `docker-compose.aws.yml` for local stack + Bedrock, and the first Phase G numbers: Nova Pro 70.6% top-1, Nova Lite 64.7% ([EXPERIMENTS.md](../eval/EXPERIMENTS.md)). Still open in Phase A: `S3Store` and the checkpointer factory.
+
 ## 6. Cost control
 
 This is the end of the $0 setup. Some items cost money **while they exist, even when idle**:

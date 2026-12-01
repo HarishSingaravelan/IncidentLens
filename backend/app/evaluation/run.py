@@ -25,6 +25,7 @@ from app.db import SessionLocal
 from app.evaluation.judge import JUDGE_VERSION
 from app.evaluation.llm import ModelSpec, make_gateway
 from app.evaluation.suites import document_titles, load_cases, run_replay, run_retrieval
+from app.llm.types import AllProvidersFailed, LLMRequest
 from app.models import EvalRun
 from app.retrieval.types import RetrievalConfig
 
@@ -199,6 +200,20 @@ async def main(argv: list[str]) -> int:
         async with httpx.AsyncClient(limits=httpx.Limits(max_connections=10)) as client:
             gen = make_gateway(cfg.llm, CACHE, client)
             judge = make_gateway(cfg.judge, CACHE, client) if cfg.judge else None
+            # fail fast: an unreachable model (no credentials, wrong id) would otherwise
+            # score every case as wrong and write a plausible-looking 0% result
+            for name, gw in (("llm", gen), ("judge", judge)):
+                if gw is None:
+                    continue
+                try:
+                    await gw.complete(
+                        LLMRequest(
+                            system="", prompt="Reply with: ok", purpose="preflight", max_tokens=5
+                        )
+                    )
+                except AllProvidersFailed as e:
+                    print(f"{name} model unreachable, aborting: {e.attempts}", file=sys.stderr)
+                    return 2
             results["replay"] = await run_replay(
                 cfg.analysis_retrieval,
                 cases,

@@ -1,0 +1,9 @@
+name: e14_bedrock_nova_pro
+description: "E14: Amazon Nova Pro on Bedrock generates (larger managed model); judged by local llama3 8B"
+suites: [replay]
+llm:
+  provider: bedrock
+  model: "us.amazon.nova-pro-v1:0"
+judge:
+  provider: ollama
+  model: "llama3:latest"

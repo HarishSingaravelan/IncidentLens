@@ -17,12 +17,12 @@ Run it yourself: [Getting started](#getting-started). Moving to AWS (ECS Fargate
 | What | Result |
 |---|---|
 | Retrieval, 150 golden queries | Recall@5 **91.2%** hybrid (vector 86.8%, BM25 89.1%), **94.3%** with cross-encoder rerank |
-| Root cause, 17 replayed incidents | top-1 **52.9%** → **64.7%** with the LangGraph agent (same 3B model); top-3 **88.2%** with llama3 8B |
+| Root cause, 17 replayed incidents | top-1 **52.9%** → **64.7%** with the LangGraph agent (same 3B model); top-3 **88.2%** with llama3 8B; **70.6%** top-1 with Amazon Nova Pro on Bedrock at 4 s and ≈$0.004 per analysis |
 | Citation validity | 99–100% (hallucinated evidence ids are stripped) |
 | LLM-judge check (DeepEval vs custom judge) | κ = 0 between judges: faithfulness judges with an 8B model aren't reliable yet, so ground-truth accuracy stays primary ([details](eval/EXPERIMENTS.md#judging-the-judge-deepeval-vs-the-custom-faithfulness-judge)) |
 | 2,000 concurrent users | **0.72%** errors, 256 req/s on 4 replicas (was 36% before 3 fixes the load test exposed) |
 | Alert storm 480/min | webhook p99 **84 ms**, 0 errors, folded into **1** incident |
-| Cost | **$0**: local Docker, Ollama on a laptop GPU, Gemini free tier optional |
+| Cost | **$0** locally (Docker, Ollama on a laptop GPU); optional Amazon Bedrock at ≈$0.0003–0.004 per analysis |
 
 Honest caveats: the eval sets are small (17 incidents, so ±1 case ≈ 6 points), the retrieval queries were written alongside the corpus, the faithfulness judge isn't calibrated against human labels yet, and load numbers come from one laptop.
 
@@ -57,6 +57,8 @@ Everything runs locally in Docker. No cloud account is needed and nothing costs 
 | `make` | short commands | macOS/Linux: built in. Windows: from MSYS2 or Git for Windows; see the Windows note below |
 
 Optional: a free [Gemini API key](https://aistudio.google.com/apikey). Without one, everything uses Ollama.
+
+Optional: **Amazon Bedrock** instead of a local model. Run `aws configure` (an IAM user, not root), check access with `make bedrock-check`, then start with `make victim-up-aws`: the stack stays local, the LLM is Bedrock (Nova Lite for analysis, Nova Pro for fixes), Ollama remains the fallback. `APP_PROFILE=aws` switches the defaults to managed services; see [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
 
 ### 2. Configure (once)
 
