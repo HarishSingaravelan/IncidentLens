@@ -130,6 +130,8 @@ Phase A has no cloud cost and makes everything after it easier. Phase G turns th
 
 **Progress (Dec 2026).** Account on the Free plan ($100 credits), CLI as an IAM user (not root), monthly budget with alerts at $5, $20, $50 actual and $50 forecast (credits excluded, so alerts reflect real usage). Phase A, LLM part, is done: `BedrockProvider` (Converse API), `APP_PROFILE=local|aws`, `docker-compose.aws.yml` for local stack + Bedrock, and the first Phase G numbers: Nova Pro 70.6% top-1, Nova Lite 64.7% ([EXPERIMENTS.md](../eval/EXPERIMENTS.md)). Still open in Phase A: `S3Store` and the checkpointer factory.
 
+**Phase D, code done, deployment blocked (Dec 2026).** The fix agent runs on AgentCore Runtime with AgentCore Memory as its LangGraph checkpointer (`app/remediation/agentcore_app.py`); the worker forwards start/resume and applies the returned status updates (`app/remediation/remote.py`, `AGENT_RUNTIME=agentcore`). The ARM64 image builds and passes the runtime contract locally (`/ping`, `/invocations`), and the tests resume a paused fix in a fresh session from the checkpointer. `infra/agentcore/deploy.sh` / `destroy.sh` create and remove Memory, ECR, the IAM role and the Runtime. **Deploying needs the AWS Paid plan:** the Free plan's service control policy denies `bedrock-agentcore:*` and `ecr:*`. After upgrading: `bash infra/agentcore/deploy.sh`, then set the two printed values in `.env`.
+
 ## 6. Cost control
 
 This is the end of the $0 setup. Some items cost money **while they exist, even when idle**:
