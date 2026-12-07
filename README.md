@@ -22,6 +22,7 @@ Run it yourself: [Getting started](#getting-started). Moving to AWS (ECS Fargate
 | LLM-judge check (DeepEval vs custom judge) | κ = 0 between judges: faithfulness judges with an 8B model aren't reliable yet, so ground-truth accuracy stays primary ([details](eval/EXPERIMENTS.md#judging-the-judge-deepeval-vs-the-custom-faithfulness-judge)) |
 | 2,000 concurrent users | **0.72%** errors, 256 req/s on 4 replicas (was 36% before 3 fixes the load test exposed) |
 | Alert storm 480/min | webhook p99 **84 ms**, 0 errors, folded into **1** incident |
+| Fix agent on Bedrock AgentCore | Deployed (us-east-2): propose + check a fix in **8.6 s**, pause for approval, microVM torn down, resume **in a new session** from AgentCore Memory in **7.2 s** |
 | Cost | **$0** locally (Docker, Ollama on a laptop GPU); optional Amazon Bedrock at ≈$0.0003–0.004 per analysis |
 
 Honest caveats: the eval sets are small (17 incidents, so ±1 case ≈ 6 points), the retrieval queries were written alongside the corpus, the faithfulness judge isn't calibrated against human labels yet, and load numbers come from one laptop.
@@ -58,7 +59,7 @@ Everything runs locally in Docker. No cloud account is needed and nothing costs 
 
 Optional: a free [Gemini API key](https://aistudio.google.com/apikey). Without one, everything uses Ollama.
 
-Optional: **Amazon Bedrock** instead of a local model. Run `aws configure` (an IAM user, not root), check access with `make bedrock-check`, then start with `make victim-up-aws`: the stack stays local, the LLM is Bedrock (Nova Lite for analysis, Nova Pro for fixes), Ollama remains the fallback. `APP_PROFILE=aws` switches the defaults to managed services; see [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
+Optional: **Amazon Bedrock** instead of a local model. Run `aws configure` (an IAM user, not root), check access with `make bedrock-check`, then start with `make victim-up-aws`: the stack stays local, the LLM is Bedrock (Nova Lite for analysis, Nova Pro for fixes), Ollama remains the fallback. To run the fix agent on **Bedrock AgentCore** (Runtime + Memory), run `AWS_REGION=us-east-2 bash infra/agentcore/deploy.sh` and put the printed `AGENTCORE_RUNTIME_ARN` in `.env`; `infra/agentcore/destroy.sh` removes it all. `APP_PROFILE=aws` switches the defaults to managed services; see [docs/AWS_PLAN.md](docs/AWS_PLAN.md).
 
 ### 2. Configure (once)
 

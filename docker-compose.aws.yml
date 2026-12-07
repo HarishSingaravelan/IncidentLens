@@ -9,6 +9,9 @@ x-aws: &aws
     LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-ollama} # Ollama still covers outages locally
     AWS_REGION: ${AWS_REGION:-us-east-1}
     AWS_PROFILE: ${AWS_PROFILE:-default}
+    # fixes run on Bedrock AgentCore once infra/agentcore/deploy.sh has printed an ARN into .env
+    AGENT_RUNTIME: ${AGENT_RUNTIME:-agentcore}
+    AGENTCORE_RUNTIME_ARN: ${AGENTCORE_RUNTIME_ARN:-}
   volumes:
     - ~/.aws:/home/app/.aws:ro
 

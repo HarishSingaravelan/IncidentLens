@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import httpx
+import structlog
 from arq.connections import RedisSettings
 from prometheus_client import start_http_server
 
@@ -55,7 +56,11 @@ async def startup(ctx: dict[str, Any]) -> None:
     get_embedder()  # load the model once at boot, not on the first job
     ctx["http"] = httpx.AsyncClient(timeout=20, limits=httpx.Limits(max_connections=50))
     saver, ctx["checkpoint_pool"] = await remediation.open_checkpointer()
-    if s.agent_runtime == "agentcore":
+    if s.agent_runtime == "agentcore" and not s.agentcore_runtime_arn:
+        structlog.get_logger().warning(
+            "agentcore_runtime_arn_missing", detail="running fixes locally; deploy infra/agentcore"
+        )
+    if s.agent_runtime == "agentcore" and s.agentcore_runtime_arn:
         # the fix agent runs on Bedrock AgentCore; state lives in AgentCore Memory
         ctx["remediation_graph"] = AgentCoreGraph(s.agentcore_runtime_arn, remediation.db_update)
     else:

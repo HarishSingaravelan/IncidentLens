@@ -14,7 +14,7 @@
 # Usage (Git Bash or Linux/macOS, from the repo root):  bash infra/agentcore/deploy.sh
 set -euo pipefail
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="${AWS_REGION:-us-east-2}"
 NAME="incidentlens_fix_agent"
 MEMORY_NAME="incidentlens_fix_memory"
 REPO="incidentlens/fix-agent"
@@ -105,9 +105,18 @@ EOF
 RUNTIME_ID="$(aws_ bedrock-agentcore-control list-agent-runtimes --query "agentRuntimes[?agentRuntimeName=='${NAME}'].agentRuntimeId | [0]" --output text)"
 if [ "$RUNTIME_ID" = "None" ] || [ -z "$RUNTIME_ID" ]; then
   echo "creating runtime $NAME"
-  RUNTIME_ID="$(aws_ bedrock-agentcore-control create-agent-runtime --agent-runtime-name "$NAME" \
-    --description "IncidentLens remediation agent (LangGraph, human-approved fixes)" \
-    --cli-input-json "$(fileuri "$TMP/runtime.json")" --query agentRuntimeId --output text)"
+  # a just-written role policy takes a little while to reach AgentCore's image check: retry
+  for attempt in $(seq 1 12); do
+    if RUNTIME_ID="$(aws_ bedrock-agentcore-control create-agent-runtime --agent-runtime-name "$NAME" \
+      --description "IncidentLens remediation agent (LangGraph, human-approved fixes)" \
+      --cli-input-json "$(fileuri "$TMP/runtime.json")" --query agentRuntimeId --output text 2>"$TMP/create.err")"; then
+      break
+    fi
+    if ! grep -q "Access denied while validating ECR URI" "$TMP/create.err" || [ "$attempt" = 12 ]; then
+      cat "$TMP/create.err"; exit 1
+    fi
+    echo "  role not visible to AgentCore yet, retrying..."; sleep 10
+  done
 else
   echo "updating runtime $RUNTIME_ID"
   aws_ bedrock-agentcore-control update-agent-runtime --agent-runtime-id "$RUNTIME_ID" \

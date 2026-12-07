@@ -4,7 +4,7 @@
 #   bash infra/agentcore/destroy.sh
 set -uo pipefail
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="${AWS_REGION:-us-east-2}"
 aws_() { aws --region "$REGION" "$@"; }
 
 RUNTIME_ID="$(aws_ bedrock-agentcore-control list-agent-runtimes --query "agentRuntimes[?agentRuntimeName=='incidentlens_fix_agent'].agentRuntimeId | [0]" --output text)"
