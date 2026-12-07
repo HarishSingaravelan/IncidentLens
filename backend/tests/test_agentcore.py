@@ -37,9 +37,7 @@ def remote(fake: FakeAgentCore, updates: list[dict[str, Any]]) -> AgentCoreGraph
     async def update(_: str, **fields: Any) -> None:
         updates.append(fields)
 
-    return AgentCoreGraph(
-        "arn:aws:bedrock-agentcore:us-east-1:0:runtime/x", "us-east-1", update, fake
-    )
+    return AgentCoreGraph("arn:aws:bedrock-agentcore:us-east-2:0:runtime/x", update, fake)
 
 
 async def test_start_pauses_then_resume_in_a_new_session_approves() -> None:
@@ -54,6 +52,7 @@ async def test_start_pauses_then_resume_in_a_new_session_approves() -> None:
     await resume(g, rid, "approve", None)  # the runner's real resume path
     assert statuses(updates)[-1] == "approved"
     assert len(fake.sessions) == 2  # two separate invocations; state came from the saver
+    assert g.region == "us-east-2"  # taken from the runtime ARN
 
 
 async def test_runtime_rejects_bad_payload() -> None:
@@ -72,6 +71,6 @@ async def test_invocation_failure_marks_remediation_failed() -> None:
     async def update(_: str, **fields: Any) -> None:
         updates.append(fields)
 
-    g = AgentCoreGraph("arn", "us-east-1", update, Broken())
+    g = AgentCoreGraph("arn", update, Broken())
     await g.ainvoke({"remediation_id": "r"}, {"configurable": {"thread_id": "r"}})
     assert updates[-1]["status"] == "failed" and "AccessDenied" in updates[-1]["error"]

@@ -17,9 +17,11 @@ Updater = Callable[..., Awaitable[None]]
 
 
 class AgentCoreGraph:
-    def __init__(self, runtime_arn: str, region: str, update: Updater, client: Any = None) -> None:
+    def __init__(self, runtime_arn: str, update: Updater, client: Any = None) -> None:
         self.runtime_arn = runtime_arn
-        self.region = region
+        # the runtime's own region (arn:aws:bedrock-agentcore:<region>:...), which can differ
+        # from the region used for Bedrock model calls
+        self.region = runtime_arn.split(":")[3] if runtime_arn.count(":") >= 5 else "us-east-1"
         self.update = update
         self._client = client  # injectable for tests
 

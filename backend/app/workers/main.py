@@ -57,9 +57,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     saver, ctx["checkpoint_pool"] = await remediation.open_checkpointer()
     if s.agent_runtime == "agentcore":
         # the fix agent runs on Bedrock AgentCore; state lives in AgentCore Memory
-        ctx["remediation_graph"] = AgentCoreGraph(
-            s.agentcore_runtime_arn, s.aws_region, remediation.db_update
-        )
+        ctx["remediation_graph"] = AgentCoreGraph(s.agentcore_runtime_arn, remediation.db_update)
     else:
         fix_settings = s.model_copy(update=s.remediation_overrides())
         gateway = LLMGateway(build_providers(fix_settings, ctx["http"]), fix_settings)
