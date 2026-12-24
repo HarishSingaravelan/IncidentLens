@@ -1,6 +1,7 @@
 import json
 from typing import Any
 
+import httpx
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import SessionLocal
 from app.llm.gateway import CircuitBreaker, LLMGateway, QuotaGuard, extract_json
-from app.llm.providers import MockProvider, RawCompletion, inline_refs
+from app.llm.providers import MockProvider, RawCompletion, VLLMProvider, inline_refs
 from app.llm.types import (
     AllProvidersFailed,
     LLMRequest,
@@ -272,3 +273,38 @@ async def test_bedrock_omits_empty_system_prompt() -> None:
         LLMRequest(system="", prompt="p", purpose="ask")
     )
     assert "system" not in fake.kwargs
+
+
+def vllm(handler: Any) -> VLLMProvider:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return VLLMProvider(get_settings(), client)
+
+
+async def test_vllm_request_and_usage() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content), path=request.url.path)
+        choice = {"message": {"content": '{"a": 1}'}}
+        usage = {"prompt_tokens": 120, "completion_tokens": 9}
+        return httpx.Response(200, json={"choices": [choice], "usage": usage})
+
+    schema = {"type": "object", "properties": {"a": {"type": "integer"}}}
+    raw = await vllm(handler).complete(
+        LLMRequest(system="sys", prompt="hi", purpose="ask", max_tokens=50, json_schema=schema)
+    )
+    assert raw.text == '{"a": 1}' and (raw.prompt_tokens, raw.output_tokens) == (120, 9)
+    assert seen["path"] == "/v1/chat/completions" and seen["max_tokens"] == 50
+    assert [m["role"] for m in seen["messages"]] == ["system", "user"]
+    assert seen["response_format"]["json_schema"]["schema"] == schema
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(429, RateLimited), (503, ProviderUnavailable), (400, ProviderError)],
+)
+async def test_vllm_error_mapping(status: int, expected: type[ProviderError]) -> None:
+    p = vllm(lambda _: httpx.Response(status, text="no"))
+    with pytest.raises(expected) as ei:
+        await p.complete(LLMRequest(system="s", prompt="p", purpose="ask"))
+    assert type(ei.value) is expected

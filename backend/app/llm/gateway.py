@@ -32,6 +32,7 @@ from app.llm.providers import (
     MockProvider,
     OllamaProvider,
     Provider,
+    VLLMProvider,
 )
 from app.llm.types import (
     AllProvidersFailed,
@@ -241,6 +242,8 @@ def build_providers(s: Settings, client: httpx.AsyncClient) -> list[Provider]:
             return GeminiProvider(s, client)
         if name == "ollama":
             return OllamaProvider(s, client)
+        if name == "vllm":
+            return VLLMProvider(s, client)
         if name == "bedrock":
             return BedrockProvider(s)
         return MockProvider(s)
