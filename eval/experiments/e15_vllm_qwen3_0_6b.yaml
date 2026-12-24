@@ -1,0 +1,7 @@
+name: e15_vllm_qwen3_0_6b
+description: "E15: Qwen3-0.6B served by a local vLLM server generates; no judge, so faithfulness is not measured"
+suites: [replay]
+llm:
+  provider: vllm
+  model: "Qwen/Qwen3-0.6B"
+judge: null

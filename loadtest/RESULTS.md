@@ -49,3 +49,19 @@ replica, PgBouncer once replicas × pool size approaches Postgres `max_connectio
 
 Caveat: the generator emits connected outages continuously, so the incident's sliding 15-minute window
 never closed. A maximum incident duration would split a day-long storm; not implemented yet.
+
+## Real model: incident analysis on vLLM
+
+The tests above use a mock LLM. This one is separate and much smaller, and uses a real model: Qwen3-0.6B on vLLM
+0.35.0 (RTX 4050 Laptop, 6 GB). `loadtest/llm_vllm.py` sends the 17 replayed incidents (about 3,000 prompt tokens each)
+through the production prompt and LLM gateway. It does not include the API, queue or database. Prefix caching was off,
+so repeated prompts could not make it look faster. Values are the median of 3 rounds; no analysis failed.
+
+| Analyses at once | Analyses per minute | p50 | p95 |
+|---|---|---|---|
+| 1 | 18.2 | 3.2 s | 5.1 s |
+| 2 | 26.4 | 3.4 s | 6.7 s |
+| 4 | **34.5** | 6.1 s | 9.7 s |
+| 8 | 36.0 | 11.5 s | 19.4 s |
+
+About 4 at once is the useful limit on this GPU. Going to 8 adds 4% throughput and nearly doubles the wait.
