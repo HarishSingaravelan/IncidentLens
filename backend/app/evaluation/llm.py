@@ -8,6 +8,7 @@
 
 import hashlib
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
@@ -23,12 +24,13 @@ from app.llm.providers import (
     MockProvider,
     OllamaProvider,
     Provider,
+    VLLMProvider,
 )
 from app.llm.types import Attempt, LLMRequest, LLMResponse
 
 
 class ModelSpec(BaseModel):
-    provider: Literal["ollama", "gemini", "bedrock", "mock"] = "ollama"
+    provider: Literal["ollama", "vllm", "gemini", "bedrock", "mock"] = "ollama"
     model: str = "llama3.2:3b"
 
 
@@ -80,10 +82,13 @@ def make_gateway(spec: ModelSpec, cache_dir: Path, client: httpx.AsyncClient) ->
     provider: Provider
     if spec.provider == "ollama":
         provider = OllamaProvider(s.model_copy(update={"ollama_model": spec.model}), client)
+    elif spec.provider == "vllm":
+        provider = VLLMProvider(s.model_copy(update={"vllm_model": spec.model}), client)
     elif spec.provider == "gemini":
         provider = GeminiProvider(s.model_copy(update={"gemini_model": spec.model}), client)
     elif spec.provider == "bedrock":
         provider = BedrockProvider(s.model_copy(update={"bedrock_model": spec.model}))
     else:
         provider = MockProvider(s.model_copy(update={"mock_llm_latency_ms": 0}))
-    return CachedGateway(provider, cache_dir / f"{spec.provider}-{spec.model.replace(':', '_')}")
+    folder = f"{spec.provider}-{re.sub(r'[:/]', '_', spec.model)}"
+    return CachedGateway(provider, cache_dir / folder)

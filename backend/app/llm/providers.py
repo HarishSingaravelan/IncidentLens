@@ -1,5 +1,5 @@
-"""LLM providers: Gemini (REST), Ollama (local), Bedrock (AWS), Mock (load tests).
-One small interface."""
+"""LLM providers: Gemini (REST), Ollama (local), vLLM (OpenAI-compatible), Bedrock (AWS),
+Mock (load tests). One small interface."""
 
 import asyncio
 import json
@@ -138,6 +138,52 @@ class OllamaProvider:
         data = r.json()
         return RawCompletion(
             data["message"]["content"], data.get("prompt_eval_count"), data.get("eval_count")
+        )
+
+
+class VLLMProvider:
+    """A vLLM server, over its OpenAI-compatible API."""
+
+    name = "vllm"
+
+    def __init__(self, s: Settings, client: httpx.AsyncClient) -> None:
+        self.model = s.vllm_model
+        self._base = s.vllm_base_url.rstrip("/")
+        self._client = client
+        self._timeout = s.llm_timeout_s
+
+    async def complete(self, req: LLMRequest) -> RawCompletion:
+        body: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": req.system},
+                {"role": "user", "content": req.prompt},
+            ],
+            "temperature": req.temperature,
+            "max_tokens": req.max_tokens,
+            # Qwen3 writes hidden reasoning first unless told not to; other models ignore this
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        if req.json_schema is not None:
+            # constrained decoding: the model can only emit JSON matching the schema
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "answer", "schema": inline_refs(req.json_schema)},
+            }
+        try:
+            r = await self._client.post(
+                f"{self._base}/v1/chat/completions", json=body, timeout=self._timeout
+            )
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            raise ProviderUnavailable(f"vllm: {type(e).__name__}") from e
+        if r.status_code != 200:
+            raise _classify_http(r.status_code, r.text, "vllm")
+        data = r.json()
+        usage = data.get("usage") or {}
+        return RawCompletion(
+            data["choices"][0]["message"]["content"] or "",
+            usage.get("prompt_tokens"),
+            usage.get("completion_tokens"),
         )
 
 

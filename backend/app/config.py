@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     # The profile only picks defaults; every individual switch below can still be overridden.
     app_profile: Literal["local", "aws"] = "local"
 
-    llm_provider: Literal["gemini", "ollama", "bedrock", "mock"] = "gemini"
-    llm_fallback_provider: Literal["gemini", "ollama", "bedrock", "mock", "none"] = "ollama"
+    llm_provider: Literal["gemini", "ollama", "vllm", "bedrock", "mock"] = "gemini"
+    llm_fallback_provider: Literal["gemini", "ollama", "vllm", "bedrock", "mock", "none"] = "ollama"
     # Amazon Bedrock (credentials: ~/.aws locally, the IAM role on AWS; never in .env)
     aws_region: str = "us-east-1"
     # cross-region inference profile id (`aws bedrock list-inference-profiles`), e.g.
@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"
     ollama_keep_alive: str = "30m"  # keep the model in GPU memory between incidents
     ollama_num_ctx: int = 8192
+    vllm_base_url: str = "http://localhost:8000"
+    vllm_model: str = "Qwen/Qwen3-0.6B"
     # free-tier quota guard (check current limits in Google AI Studio)
     gemini_rpm: int = 10
     gemini_rpd: int = 250

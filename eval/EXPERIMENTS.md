@@ -37,6 +37,7 @@ Configs live in `eval/experiments/`. LLM responses are cached, so any run can be
 | **v2 LangGraph agent**, llama3.2 3B (E12) | **64.7%** | 82.4% | 50.0% | **61.5%** | 99.3% | 9 s* |
 | v1 pipeline, **Amazon Nova Lite** on Bedrock (E13) | 64.7% | 64.7% | 75.0% | 54.4% | 100% | **2.8 s** |
 | v1 pipeline, **Amazon Nova Pro** on Bedrock (E14) | **70.6%** | 76.5% | **87.5%** | 54.4% | 100% | 4.2 s |
+| v1 pipeline, **Qwen3-0.6B on vLLM** (E15) | 41.2% | 47.1% | 50.0% | 54.4% | 100% | 4.2 s |
 
 \* E12 latency counts only the final structured call; the agent's tool-calling turns run through LangChain and are not included, so real end-to-end latency is higher.
 
@@ -50,6 +51,13 @@ What the agent actually does: in 15 of 17 cases it makes exactly **one** extra `
 - **Nova Lite matches the agent's top-1 (64.7%) with a single call**, at 2.8 s. Its top-3 equals its top-1 because it usually returns one confident hypothesis instead of three, which makes it a worse shortlist than llama3 8B (88.2% top-3).
 - **Cost per analysis** (≈3,090 input tokens; 300 output for Lite, 450 for Pro), at launch list prices: Nova Lite ≈ $0.0003, Nova Pro ≈ $0.004. Both full 17-incident runs together cost under $0.10.
 - Context recall is unchanged (54.4%): S6 and S7 still fail on retrieval, which no generator can fix.
+
+**Self-hosted on vLLM (E15, Dec 2026).** Qwen3-0.6B on the laptop GPU (vLLM 0.35.0, `LLM_PROVIDER=vllm`), same pipeline, prompt and evidence.
+
+- **Lowest accuracy measured so far:** top-1 41.2% (7 of 17), against 52.9% for llama3.2 3B and 70.6% for Nova Pro. It is a very small model, chosen to test the serving path, not to replace the others.
+- Every answer was valid JSON with valid citations, because vLLM constrains the output to the schema. Constrained output fixes the format, not the reasoning.
+- One incident is 5.9 points on this set, so small differences between models mean little.
+- No judge was run, so faithfulness is not measured.
 
 **Production decision:** keep the v1 pipeline as default (predictable latency and cost); the agent is available behind `analyzer: agent`. A natural next step is routing: single-service alerts → pipeline, multi-service/low-confidence incidents → agent.
 
